@@ -54,6 +54,7 @@ import { CommandPalette } from './components/CommandPalette';
 import { TerminalPage } from './components/TerminalPage';
 import { BlueprintsPage } from './components/BlueprintsPage';
 import { RichText } from './components/RichText';
+import { PracticalGoalCard } from './components/PracticalGoalCard';
 
 type LessonTab = 'visual' | 'theory' | 'realworld' | 'lab' | 'quiz' | 'mentor';
 type TopRoute = 'learn' | 'practice' | 'blueprints' | 'terminal' | 'glossary' | 'cheatsheet';
@@ -173,7 +174,10 @@ export function App() {
       if (next.route === 'glossary') {
         setGlossaryQuery(next.glossaryQuery ?? '');
       } else if (next.route === 'learn') {
-        setActiveSlug(next.slug);
+        setActiveSlug((prev) => {
+          if (prev !== next.slug) setActiveTab('visual');
+          return next.slug;
+        });
         setStepIndex(next.step);
       }
     };
@@ -497,6 +501,14 @@ export function App() {
                   </div>
                 </div>
               </div>
+
+              {/* Practical Goal & Real-World Applications (compact on Tab ① so 3D diagram fits above fold; expanded on Tab ②/③) */}
+              <PracticalGoalCard
+                key={`goal-${lesson.slug}`}
+                lesson={lesson}
+                defaultExpanded={activeTab === 'theory' || activeTab === 'realworld'}
+                onNavigateGlossary={openGlossaryTerm}
+              />
 
               {/* 6-Part Lesson Tabs */}
               <div role="tablist" aria-label="Các phần của bài học" className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-[var(--border-subtle)]">

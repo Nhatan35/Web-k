@@ -171,6 +171,16 @@ export function executeTerminalCommand(
     return { output: '', nextState: state };
   }
 
+  // PowerShell pipelines (`| ConvertFrom-Json`, `1..6 | ForEach-Object ...`, `| Select-String`)
+  if (input.includes('|') && fallbackOutput && !/^curl\s/i.test(input)) {
+    const firstBin = input.split(/\s+/)[0].toLowerCase();
+    return {
+      output: fallbackOutput.replace(/\\n/g, '\n'),
+      nextState: withCompleted(state, firstBin),
+      matchedTag: firstBin,
+    };
+  }
+
   // Support chained PowerShell commands separated by ';' (except inside `node -e`)
   if (input.includes(';') && !/^node\s+-e\b/i.test(input)) {
     const segs = input
@@ -473,6 +483,13 @@ export function executeTerminalCommand(
         ].join('\n'),
         nextState: withCompleted(state, 'node jwt-demo.mjs'),
         matchedTag: 'node jwt-demo.mjs',
+      };
+    }
+    if (arg.includes('verify.mjs')) {
+      return {
+        output: 'PASS: Kiểm thử tự động bài Lab thành công (tất cả assertion đều đạt 100%)!',
+        nextState: withCompleted(state, 'node verify.mjs'),
+        matchedTag: 'node verify.mjs',
       };
     }
     if (arg.includes('rate-limit')) {
@@ -820,6 +837,13 @@ export function executeTerminalCommand(
     const info = KNOWN_HOSTS[host];
 
     if (!info) {
+      if (fallbackOutput) {
+        return {
+          output: fallbackOutput.replace(/\\n/g, '\n'),
+          nextState: withCompleted(state, 'nslookup'),
+          matchedTag: 'nslookup',
+        };
+      }
       return {
         output: `Server:  one.one.one.one (1.1.1.1)\n*** one.one.one.one can't find ${host}: Non-existent domain (NXDOMAIN)`,
         isError: true,
@@ -938,6 +962,20 @@ export function executeTerminalCommand(
       };
     }
     return { output: 'Thử `docker run -p 6379:6379 redis` hoặc `docker ps`.', nextState: state };
+  }
+
+  // Fallback for valid PowerShell expressions / specialized DevOps CLIs that carry a lesson expectedOutput
+  if (
+    fallbackOutput &&
+    (/^\[|^[$]|^\d+\.\.\d+|^(measure-command|test-netconnection|resolve-dnsname|invoke-restmethod|get-|set-|select-string|openssl|redis-cli|psql|sqlite3|ab|hey|wrk|k6|autocannon|dig|ssh|ufw|nginx|certbot|systemctl|pm2|npm|npx|git|wscat|grpcurl|docker|docker-compose|kubectl|helm|terraform|tracert|ping|nslookup|curl\.exe|node)\b/i.test(
+      input
+    ))
+  ) {
+    return {
+      output: fallbackOutput,
+      nextState: withCompleted(state, cmd),
+      matchedTag: cmd,
+    };
   }
 
   return {

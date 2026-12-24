@@ -105,7 +105,7 @@ export function StepPanel({
                 }}
               >
                 <div className="font-mono-ui text-[11px] font-bold tracking-wider uppercase text-[var(--ink-primary)]">
-                  {c.title ?? meta.defaultTitle}
+                  <RichText text={c.title ?? meta.defaultTitle} interactive={false} />
                 </div>
                 <div className="mt-1 text-xs sm:text-[13px] leading-relaxed text-[var(--ink-primary)]">
                   <RichText text={c.text} onNavigateGlossary={onNavigateGlossary} />

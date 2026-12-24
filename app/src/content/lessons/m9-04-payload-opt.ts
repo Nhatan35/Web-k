@@ -6,231 +6,477 @@ export const m9_04_payload_opt: Lesson = {
   order: 4,
   code: '9.4',
   title: 'Tối ưu Payload & tốc độ tải trang',
-  subtitle: 'Giảm dung lượng truyền tải tới 80% nhờ nén Brotli/Gzip, ảnh WebP/AVIF & srcset, Lazy Loading, Code Splitting và gợi ý trình duyệt bằng preconnect/preload.',
-  minutes: 15,
+  subtitle: 'Giảm tới 80–97% dung lượng truyền tải nhờ nén Brotli/Gzip, ảnh AVIF/WebP & srcset, Lazy Loading đúng cách, Code Splitting, Resource Hints (preconnect/preload) và cắt gọn JSON API.',
+  minutes: 22,
   level: 'beginner',
+  practicalGoal: {
+    goal: 'Sau bài này, bạn biết chẩn đoán chính xác vì sao một trang web chậm trên mạng 4G và áp dụng trọn bộ 5 lớp tối ưu từ tầng mạng (Brotli), hình ảnh (AVIF/WebP), JavaScript (Code Splitting), Resource Hints tới API JSON để đạt chuẩn Xanh Core Web Vitals.',
+    applications: [
+      {
+        situation: 'Trang thương mại điện tử hoặc landing page mở trên điện thoại 4G mất 6–9 giây mới hiện ảnh sản phẩm khiến khách thoát ngay',
+        howYouUseIt: 'Mở Chrome DevTools (Network + Lighthouse) tìm file nặng nhất, đổi ảnh sang AVIF/WebP + `srcset`, bỏ `loading="lazy"` khỏi ảnh Hero LCP và bật nén Brotli trên CDN/Nginx.',
+      },
+      {
+        situation: 'Ứng dụng React/Next.js vừa thêm vài thư viện biểu đồ & trình soạn thảo khiến điện thoại Android tầm trung giật lag khi mở trang chủ',
+        howYouUseIt: 'Dùng Bundle Analyzer tách các trang phụ bằng Code Splitting (`React.lazy` / dynamic `import()`) và Tree Shaking để giảm kích thước JS chạy trên Main Thread.',
+      },
+      {
+        situation: 'API danh sách sản phẩm hoặc đơn hàng trả về JSON nặng 500 KB gây chậm cả Web lẫn Mobile App và đốt băng thông Cloud',
+        howYouUseIt: 'Áp dụng Pagination (20 phần tử/trang), Projection (chỉ SELECT đúng field màn hình cần), xóa N+1 Query và bật nén `Content-Encoding: br` cho JSON.',
+      },
+    ],
+    usedBy: ['Frontend Developer', 'Backend Developer', 'QA / Performance Engineer', 'DevOps / SRE'],
+  },
   outcomes: [
-    'Hiểu cơ chế thương lượng nén `Accept-Encoding` ↔ `Content-Encoding` và vì sao Brotli vượt trội Gzip cho file text',
-    'Biết cách chọn định dạng ảnh hiện đại (WebP/AVIF), dùng `srcset` đúng kích thước màn hình và `loading="lazy"`',
-    'Áp dụng Code Splitting chia nhỏ gói JavaScript và gợi ý tài nguyên ưu tiên với `preconnect` / `preload`',
-    'Biết tối ưu payload JSON API (loại bỏ field thừa, phân trang) để web mượt ngay cả trên mạng 3G/4G yếu',
+    'Giải thích được cơ chế thương lượng nén `Accept-Encoding` ↔ `Content-Encoding`, vai trò header `Vary` và lý do không nén lại file nhị phân (JPEG/WebP/MP4)',
+    'Chọn đúng định dạng ảnh hiện đại (AVIF/WebP), cấu hình `srcset`/`sizes`, phân biệt rõ ảnh Hero LCP (`fetchpriority="high"`) với ảnh dưới màn hình (`loading="lazy"`)',
+    'Hiểu vì sao 1 MB JavaScript đắt gấp nhiều lần 1 MB ảnh và áp dụng Code Splitting cùng `<link rel="preconnect">` / `<link rel="preload">` đúng liều lượng',
+    'Thiết kế JSON API gọn nhẹ bằng Projection, Pagination và xử lý N+1 Query để trang tải mượt ngay cả trên mạng 3G/4G yếu',
   ],
   nodes: [
-    { id: 'phone', kind: 'phone', label: 'Điện thoại 4G', sublabel: 'Màn hình 390px', x: 140, y: 230 },
-    { id: 'cdn', kind: 'cdn', label: 'CDN / Edge', sublabel: 'Nén Brotli • Resize WebP', x: 480, y: 150 },
-    { id: 'api', kind: 'server', label: 'Origin Server', sublabel: 'HTML / JS / JSON', x: 830, y: 230 },
-    { id: 'storage', kind: 'db', label: 'Kho ảnh gốc', sublabel: 'Ảnh PNG 4 MB', x: 830, y: 360 },
+    { id: 'phone', kind: 'phone', label: 'Điện thoại 4G', sublabel: 'Màn hình 390px • 4G yếu', x: 130, y: 220 },
+    { id: 'cdn', kind: 'cdn', label: 'CDN / Image Edge', sublabel: 'Nén Brotli • Resize AVIF', x: 450, y: 120 },
+    { id: 'api', kind: 'server', label: 'Origin Server', sublabel: 'HTML / JS / JSON API', x: 810, y: 120 },
+    { id: 'storage', kind: 'cache', label: 'Kho ảnh gốc (S3)', sublabel: 'Ảnh gốc PNG 4 MB', x: 450, y: 350 },
+    { id: 'db', kind: 'db', label: 'Database', sublabel: 'Sản phẩm & Bình luận', x: 810, y: 350 },
   ],
   edges: [
     { from: 'phone', to: 'cdn', label: 'Accept-Encoding: br, gzip' },
-    { from: 'cdn', to: 'api', label: 'Lấy bản gốc nếu cache miss' },
-    { from: 'api', to: 'storage', label: 'Đọc ảnh gốc' },
+    { from: 'cdn', to: 'api', label: 'Cache miss → Lấy gốc' },
+    { from: 'cdn', to: 'storage', label: 'Lấy ảnh gốc → Đổi AVIF' },
+    { from: 'api', to: 'db', label: 'SELECT gọn + LIMIT 20' },
+    { from: 'phone', to: 'api', label: 'Tải trực tiếp (chưa tối ưu)', dashed: true },
   ],
   steps: [
     {
-      title: 'Vấn đề: Trang web nặng 12 MB — mở trên 4G chờ 9 giây màn hình trắng!',
+      title: 'Vấn đề: Trang web nặng 12 MB — mở trên 4G chờ 9.2 giây màn hình trắng!',
       shortTitle: 'Web nặng 12MB',
       phase: 'problem',
-      body: 'Một trang bán hàng gửi nguyên cục `bundle.js` chưa nén (3 MB), 15 tấm ảnh chụp bằng iPhone định dạng PNG (mỗi ảnh 600 KB) và API trả về cả 200 trường JSON thừa. Khách mở trên 4G trong thang máy mất 9 giây mới thấy chữ — **53% khách bỏ đi sau 3 giây**!',
-      visibleNodes: ['phone', 'api', 'storage'],
+      body: 'Một trang bán hàng gửi nguyên cục `bundle.js` chưa nén (3.0 MB), 15 tấm ảnh chụp iPhone định dạng PNG (8.6 MB) và API trả 400 KB JSON thừa. Khách mở trên 4G trong thang máy mất 9.2 giây mới thấy ảnh chính — **53% người dùng di động rời đi nếu phải đợi quá 3 giây**!',
+      callouts: [
+        {
+          kind: 'key',
+          title: 'Thực tế mạng di động Việt Nam',
+          text: 'Dù cáp quang văn phòng tải 12 MB chỉ mất 1 giây, người dùng thật thường mở web trên 4G yếu, xe buýt hoặc hầm chung cư — mỗi 1 MB thừa là thêm gần 1 giây chờ đợi.',
+        },
+      ],
+      visibleNodes: ['phone', 'api', 'storage', 'db'],
       highlight: ['phone', 'storage'],
       packets: [
-        { from: 'api', to: 'phone', type: 'error', label: 'bundle.js (3.0 MB thô!)' },
-        { from: 'storage', to: 'phone', type: 'error', label: '15 ảnh PNG (9.0 MB!)' },
+        { from: 'api', to: 'phone', type: 'error', label: 'bundle.js thô (3.0 MB!)' },
+        { from: 'storage', to: 'phone', type: 'error', label: '15 ảnh PNG gốc (8.6 MB!)' },
+        { from: 'db', to: 'api', type: 'error', label: 'SELECT * (200 cột thừa!)' },
       ],
-      metrics: { 'Tổng tải xuống': '12.0 MB', 'Thời gian thấy ảnh (LCP)': '9.2 giây (Quá chậm!)' },
+      metrics: { 'Tổng tải xuống': '12.0 MB', 'Thời gian thấy ảnh (LCP)': '9.2 giây (Đỏ!)' },
     },
     {
-      title: 'Chiêu 1: Nén chữ bằng Brotli (`br`) / Gzip — giảm ngay 75–85% dung lượng!',
+      title: 'Thiết lập thước đo: 3 chỉ số Core Web Vitals trước khi tối ưu',
+      shortTitle: 'Thước đo CWV',
+      phase: 'setup',
+      body: 'Trước khi sửa bất kỳ dòng code nào, kỹ sư cần thước đo chuẩn của Google (**Core Web Vitals**): **LCP** (thời gian hiện phần tử lớn nhất ≤ 2.5s), **INP** (độ phản hồi khi bấm nút ≤ 200ms) và **CLS** (độ nhảy khung hình ≤ 0.1). Tối ưu Payload tác động trực tiếp vào cả 3 chỉ số này.',
+      visibleNodes: ['phone', 'cdn', 'api'],
+      highlight: ['phone'],
+      packets: [
+        { from: 'phone', to: 'cdn', type: 'request', label: 'Đo baseline: LCP=9.2s, CLS=0.35' },
+      ],
+      metrics: { 'Chuẩn Xanh LCP': '≤ 2.5 giây', 'Chuẩn Xanh INP / CLS': '≤ 200ms / ≤ 0.1' },
+    },
+    {
+      title: 'Chiêu 1: Thương lượng nén Brotli (`br`) — giảm ngay 75–85% file văn bản!',
       shortTitle: 'Nén Brotli',
       phase: 'solution',
-      body: 'Trình duyệt tự gửi `Accept-Encoding: br, gzip`. CDN/Server nén HTML, CSS, JS và JSON bằng **Brotli** (`Content-Encoding: br`) — gọn hơn Gzip thêm 15–25%. File `bundle.js` 3 MB lập tức thu nhỏ còn **~550 KB**!',
+      body: 'Trình duyệt tự động báo khả năng giải nén qua header `Accept-Encoding: br, gzip`. CDN trả về file HTML, CSS, JS, JSON đã nén bằng **Brotli** (`Content-Encoding: br`) kèm header bắt buộc `Vary: Accept-Encoding`. File `bundle.js` 3.0 MB lập tức xẹp xuống còn **550 KB**!',
+      callouts: [
+        {
+          kind: 'good',
+          title: 'Brotli vượt trội Gzip 15–25%',
+          text: 'Brotli tích hợp sẵn từ điển các từ khóa web phổ biến (HTML tags, CSS, JS) nên nén nhỏ hơn Gzip rõ rệt mà giải nén phía trình duyệt vẫn cực nhanh.',
+        },
+      ],
       visibleNodes: ['phone', 'cdn', 'api'],
       highlight: ['cdn'],
       packets: [
         { from: 'phone', to: 'cdn', type: 'request', label: 'Accept-Encoding: br, gzip' },
         { from: 'cdn', to: 'phone', type: 'response', label: 'Content-Encoding: br (550 KB!)' },
       ],
-      metrics: { 'Trước nén': '3.0 MB', 'Sau Brotli': '550 KB (-82%)' },
+      metrics: { 'JS trước nén': '3.0 MB', 'Sau nén Brotli': '550 KB (-82%)' },
     },
     {
-      title: 'Chiêu 2: Đổi sang ảnh WebP/AVIF + `srcset` đúng cỡ màn hình + Lazy Load',
-      shortTitle: 'WebP & Lazy',
+      title: 'Cạm bẫy nén: Đừng bao giờ nén lại ảnh/video và tránh Brotli level 11 động!',
+      shortTitle: 'Đừng nén ảnh',
+      phase: 'setup',
+      body: 'Nhiều người bật Brotli cho MỌI file trên Nginx — đây là sai lầm lớn! JPEG, PNG, WebP, AVIF và MP4 vốn **đã nén nhị phân sẵn**, ép chạy thêm Gzip/Brotli không giảm được byte nào mà còn đốt CPU. Tương tự, nén động (on-the-fly) chỉ nên dùng **Brotli level 4–5**, chỉ dùng **level 11** khi nén sẵn lúc build.',
+      callouts: [
+        {
+          kind: 'myth',
+          title: 'Hiểu lầm phổ biến',
+          text: 'Không phải bật level nén càng cao càng nhanh: Brotli level 11 nén động 1 file JSON 500 KB có thể tốn 200ms CPU server, làm API chậm đi thay vì nhanh lên!',
+        },
+      ],
+      visibleNodes: ['cdn', 'api', 'storage'],
+      highlight: ['cdn', 'api'],
+      packets: [
+        { from: 'api', to: 'cdn', type: 'response', label: 'Text/JSON → Brotli lv4–5' },
+        { from: 'storage', to: 'cdn', type: 'event', label: 'JPEG/AVIF/MP4 → Bỏ qua nén!' },
+      ],
+      metrics: { 'Nén tĩnh (Build)': 'Brotli level 11', 'Nén động (API)': 'Brotli level 4–5' },
+    },
+    {
+      title: 'Chiêu 2: Đổi sang AVIF/WebP + `srcset` đúng cỡ màn hình + cố định `width/height`',
+      shortTitle: 'AVIF & srcset',
       phase: 'solution',
-      body: 'Điện thoại rộng 390px KHÔNG cần tải ảnh rộng 4.000px! Dùng `<img srcset>` kèm chuyển sang **WebP/AVIF** giúp ảnh 600 KB chỉ còn **35 KB**. Thêm `loading="lazy"` cho các ảnh nằm dưới màn hình (nhưng KHÔNG lazy-load ảnh banner đầu trang để tránh làm chậm LCP!).',
+      body: 'Điện thoại rộng 390px hoàn toàn lãng phí nếu tải ảnh gốc 4.000px! Image CDN tự động cắt đúng chiều rộng qua `<img srcset>` và chuyển sang **AVIF/WebP**, thu gọn ảnh 600 KB xuống còn **35 KB (-94%)**. Đồng thời khai báo sẵn `width` và `height` để trình duyệt chừa chỗ trước, kéo chỉ số nhảy trang **CLS về 0**.',
       visibleNodes: ['phone', 'cdn', 'storage'],
-      highlight: ['cdn', 'phone'],
+      highlight: ['cdn', 'storage'],
       packets: [
         { from: 'phone', to: 'cdn', type: 'request', label: 'GET /shoe.avif?w=400' },
-        { from: 'cdn', to: 'phone', type: 'response', label: 'AVIF 35 KB (Chỉ tải 3 ảnh đầu!)' },
+        { from: 'cdn', to: 'storage', type: 'request', label: 'Đọc ảnh gốc (1 lần cache)' },
+        { from: 'cdn', to: 'phone', type: 'response', label: 'AVIF 35 KB (width=400)' },
       ],
       metrics: { 'Ảnh PNG gốc': '600 KB/ảnh', 'AVIF đúng cỡ': '35 KB/ảnh (-94%)' },
     },
     {
-      title: 'Chiêu 3: Code Splitting & `<link rel="preconnect">` / `preload`',
-      shortTitle: 'Split & Hint',
+      title: 'Chiêu 3: `loading="lazy"` cho ảnh dưới — NHƯNG ưu tiên tối đa ảnh Hero LCP!',
+      shortTitle: 'Lazy vs Hero',
       phase: 'solution',
-      body: 'Khách vào Trang chủ KHÔNG cần tải ngay code của trang Admin hay thư viện vẽ biểu đồ! **Code Splitting** tách JS theo từng trang (chỉ tải ~120 KB ban đầu). Đồng thời `<link rel="preconnect">` mở sẵn kết nối TCP+TLS tới CDN ảnh/API trước khi trình duyệt kịp đọc tới thẻ `<img>`.',
+      body: '12 tấm ảnh nằm tít bên dưới màn hình được gắn `loading="lazy" decoding="async"` → trình duyệt không tải lúc đầu (tiết kiệm 100% băng thông ban đầu). Ngược lại, **ảnh Hero banner đầu trang TUYỆT ĐỐI không lazy-load** mà phải gắn `fetchpriority="high"` để trình duyệt ưu tiên kéo ngay lập tức!',
+      callouts: [
+        {
+          kind: 'changed',
+          title: 'Quy tắc sống còn cho LCP',
+          text: 'Gắn nhầm `loading="lazy"` lên ảnh Hero đầu trang làm trình duyệt trì hoãn tải ảnh chính tới tận sau khi tính xong layout → LCP có thể xấu thêm 500ms–1.5 giây!',
+        },
+      ],
+      visibleNodes: ['phone', 'cdn'],
+      highlight: ['phone', 'cdn'],
+      packets: [
+        { from: 'phone', to: 'cdn', type: 'request', label: 'Ưu tiên cao: hero.avif (fetchpriority=high)' },
+        { from: 'cdn', to: 'phone', type: 'response', label: 'Ảnh Hero về ngay • 12 ảnh dưới hoãn lại' },
+      ],
+      metrics: { 'Ảnh tải lúc mở trang': '3 / 15 ảnh', 'Cải thiện LCP': '-600ms đến -1.5s' },
+    },
+    {
+      title: 'Chiêu 4: Code Splitting & Tree Shaking — vì 1 MB JS đắt gấp nhiều lần 1 MB ảnh!',
+      shortTitle: 'Code Splitting',
+      phase: 'solution',
+      body: 'Brotli giúp file JS nhẹ trên đường truyền, nhưng tới điện thoại, CPU vẫn phải giải nén, **parse, biên dịch và thực thi** toàn bộ JS gốc trên Main Thread (gây đơ nút bấm — xấu INP). **Code Splitting** tách code trang Admin, Biểu đồ, Thanh toán ra chunk riêng để Trang chủ chỉ tải **~120 KB** ban đầu.',
       visibleNodes: ['phone', 'cdn', 'api'],
       highlight: ['phone'],
       packets: [
-        { from: 'phone', to: 'cdn', type: 'syn', label: 'preconnect sớm TCP+TLS' },
-        { from: 'cdn', to: 'phone', type: 'response', label: 'home.chunk.js (120 KB)' },
+        { from: 'phone', to: 'cdn', type: 'request', label: 'Chỉ tải home.chunk.js' },
+        { from: 'cdn', to: 'phone', type: 'response', label: 'home.chunk.js (120 KB sau br)' },
       ],
-      metrics: { 'JS tải ban đầu': '120 KB (gọn hơn 25×)', 'Tiết kiệm bắt tay': '~100–200ms' },
+      metrics: { 'JS tải ban đầu': '120 KB (gọn hơn 25×)', 'Main Thread Parse': 'Giảm từ 1.8s → 90ms' },
     },
     {
-      title: 'Chiêu 4: Cắt mỡ JSON API — Chỉ gửi đúng thứ màn hình cần',
-      shortTitle: 'JSON gọn nhẹ',
+      title: 'Chiêu 5: Resource Hints — `<link rel="preconnect">` và `<link rel="preload">`',
+      shortTitle: 'Preconnect',
       phase: 'solution',
-      body: 'API danh sách sản phẩm trả về 100 sản phẩm với cả mô tả HTML dài 5 trang là quá lãng phí! Dùng **phân trang (Pagination)** (20 món/lần) và **Projection** (chỉ lấy `id, name, price, thumb`) thu gọn JSON từ 400 KB xuống còn **8 KB** (sau nén Brotli chỉ còn 2 KB!).',
-      visibleNodes: ['phone', 'cdn', 'api'],
-      highlight: ['api'],
-      packets: [
-        { from: 'phone', to: 'api', type: 'request', label: 'GET /products?limit=20&fields=id,name,price' },
-        { from: 'api', to: 'phone', type: 'response', label: 'JSON nén br: 2 KB!' },
-      ],
-      metrics: { 'JSON trước tối ưu': '400 KB', 'JSON sau tối ưu': '2 KB (nhanh gấp 200×)' },
-    },
-    {
-      title: 'Tóm tắt: Từ 12 MB / 9.2s xuống còn 350 KB / 1.1s!',
-      shortTitle: 'Tóm tắt',
-      phase: 'recap',
-      body: 'Gói tin nhanh nhất là gói tin không phải gửi (hoặc nhỏ nhất có thể). Kết hợp **Brotli + WebP/AVIF + Lazy Load + Code Splitting + JSON gọn** giúp trang web tải chớp nhoáng ngay cả trên 4G chập chờn.',
+      body: 'Khi trình duyệt vừa đọc dòng đầu tiên của HTML, thẻ `<link rel="preconnect">` ra lệnh mở sẵn bắt tay **DNS + TCP + TLS** tới CDN ảnh/API (tiết kiệm 100–250ms). Còn `<link rel="preload">` báo trình duyệt tải sớm ảnh Hero và font `.woff2` quan trọng trước khi CSS kịp tải xong.',
       visibleNodes: ['phone', 'cdn', 'api'],
       highlight: ['phone', 'cdn'],
       packets: [
-        { from: 'phone', to: 'cdn', type: 'request', label: 'Trang chủ tối ưu toàn diện' },
+        { from: 'phone', to: 'cdn', type: 'syn', label: 'preconnect sớm DNS+TCP+TLS' },
+        { from: 'cdn', to: 'phone', type: 'response', label: 'preload: hero.avif & font.woff2' },
+      ],
+      metrics: { 'Tiết kiệm bắt tay': '100–250ms', 'Giới hạn preconnect': 'Chỉ 2–4 domain thiết yếu' },
+    },
+    {
+      title: 'Chiêu 6: Cắt mỡ JSON API — Projection, Pagination & xóa N+1 Query',
+      shortTitle: 'Cắt mỡ API',
+      phase: 'solution',
+      body: 'API danh sách sản phẩm trả về 100 món kèm mô tả HTML 5 trang và 500 bình luận là cực kỳ lãng phí. Dùng **Pagination** (`limit=20`), **Projection** (chỉ `SELECT id, name, price, thumb`) và gộp truy vấn tránh **N+1 Query** giúp payload JSON thu gọn từ 400 KB xuống còn **8 KB** (sau Brotli chỉ còn **2 KB**!).',
+      callouts: [
+        {
+          kind: 'good',
+          title: 'Tối ưu kép: Nhẹ cả mạng lẫn Database',
+          text: 'Bỏ các cột text khổng lồ và sửa N+1 Query không chỉ thu gọn JSON 200× mà còn giảm tải CPU và I/O cho Database lên gấp 10 lần!',
+        },
+      ],
+      visibleNodes: ['phone', 'cdn', 'api', 'db'],
+      highlight: ['api', 'db'],
+      packets: [
+        { from: 'phone', to: 'api', type: 'request', label: 'GET /products?limit=20&fields=id,name,price' },
+        { from: 'api', to: 'db', type: 'request', label: '1 query gọn (không N+1!)' },
+        { from: 'api', to: 'phone', type: 'response', label: 'JSON nén br: 2 KB!' },
+      ],
+      metrics: { 'JSON trước tối ưu': '400 KB', 'JSON sau tối ưu': '2 KB (nhẹ hơn 200×)' },
+    },
+    {
+      title: 'Tổng kết: Từ 12.0 MB / 9.2s xuống còn 350 KB / 1.1s (-97% dung lượng)!',
+      shortTitle: 'Tổng kết 97%',
+      phase: 'recap',
+      body: 'Gói tin nhanh nhất là gói tin không phải gửi (hoặc nhỏ nhất có thể). Kết hợp đồng bộ 5 lớp **Brotli + AVIF/srcset + Lazy/Priority + Code Splitting/Preconnect + JSON gọn** giúp website tải chớp nhoáng ngay cả trên 4G chập chờn và đạt toàn bộ chuẩn Xanh Core Web Vitals.',
+      visibleNodes: ['phone', 'cdn', 'api', 'storage', 'db'],
+      highlight: ['phone', 'cdn'],
+      packets: [
+        { from: 'phone', to: 'cdn', type: 'request', label: 'Trang chủ tối ưu 5 lớp' },
         { from: 'cdn', to: 'phone', type: 'response', label: 'Tổng 350 KB • LCP = 1.1s!' },
       ],
-      metrics: { 'Tổng tải xuống': '350 KB (-97%)', 'LCP trên 4G': '1.1 giây (Đạt chuẩn Xanh!)' },
+      metrics: { 'Tổng tải xuống': '350 KB (-97%)', 'LCP trên 4G': '1.1 giây (Chuẩn Xanh!)' },
     },
   ],
   theory: {
     intro:
-      'Trên thiết bị di động ở Việt Nam, phần lớn độ chậm của trang web không đến từ thuật toán phức tạp mà đến từ việc truyền tải quá nhiều byte thừa (ảnh gốc chưa nén, file JS khổng lồ và JSON phình to).',
+      'Trên thiết bị di động ở Việt Nam, phần lớn sự chậm chạp của website không đến từ thuật toán backend phức tạp mà đến từ việc bắt đường truyền 4G gánh quá nhiều byte thừa (ảnh gốc 4K, file JavaScript khổng lồ và JSON phình to). Nắm vững kỹ thuật tối ưu Payload giúp bạn giảm 70–95% dung lượng mạng, tiết kiệm hàng nghìn USD chi phí băng thông Cloud và nâng mạnh tỷ lệ chuyển đổi người dùng.',
     beginnerAnalogy: {
-      headline: 'Tối ưu Payload giống như "đóng hành lý đi du lịch bằng túi hút chân không"!',
+      headline: 'Tối ưu Payload giống như "đóng hành lý đi du lịch thông minh bằng túi hút chân không"!',
       story:
-        '- Nếu bạn mang cả tủ quần áo mùa đông nhét vào 5 vali to (12 MB) đi máy bay, riêng công kéo và ký gửi đã mất nửa ngày.\n- **Brotli / Gzip** là chiếc **túi hút chân không**: quần áo vẫn nguyên vẹn không mất một sợi chỉ, nhưng thể tích xẹp xuống còn 1/5!\n- **Code Splitting & Lazy Loading** là nguyên tắc **chỉ mang đồ dùng cho chuyến đi này**: đi biển Đà Nẵng thì để áo phao mùa đông ở nhà (chỉ tải trang nào khách mở, chỉ tải ảnh nào khách cuộn tới).\n- **`preconnect`** giống như việc bạn gọi điện đặt sẵn taxi ra đợi trước cửa sân bay khi máy bay vừa hạ cánh — bước ra là lên xe đi ngay!',
+        '- Nếu bạn mang cả tủ quần áo mùa đông nhét vào 5 vali to (12 MB) đi máy bay, riêng công kéo và ký gửi đã mất nửa ngày.\n- **Brotli / Gzip** là chiếc **túi hút chân không**: quần áo vẫn nguyên vẹn không mất một sợi chỉ, nhưng thể tích xẹp xuống còn 1/5!\n- **AVIF / WebP & `srcset`** giống như chọn đúng bộ đồ vừa vặn cỡ người mình thay vì vác cả 3 cỡ S, M, L theo dự phòng.\n- **Code Splitting & Lazy Loading** là nguyên tắc **chỉ mang đồ cho chặng này**: đi biển Đà Nẵng thì để áo phao mùa đông ở nhà (chỉ tải trang nào khách mở, chỉ tải ảnh nào khách cuộn tới).\n- **`preconnect`** giống như gọi đặt sẵn taxi ra đợi trước cửa sân bay khi máy bay vừa hạ cánh — bước ra là lên xe đi ngay!',
       mapping: [
-        { realLife: 'Túi hút chân không ép gọn quần áo', techConcept: 'Brotli (`br`) / Gzip', meaning: 'Nén không mất dữ liệu (lossless) cho HTML, CSS, JS, JSON, SVG.' },
-        { realLife: 'Chỉ mang đồ vừa người thay vì mang 3 cỡ S/M/L', techConcept: 'Ảnh WebP/AVIF + `srcset`', meaning: 'Gửi đúng định dạng nhẹ nhất và đúng độ phân giải của màn hình khách.' },
-        { realLife: 'Không mang hành lý cho chặng sau ngay từ đầu', techConcept: 'Code Splitting & `loading="lazy"`', meaning: 'Trì hoãn tải mã JS phụ và ảnh dưới màn hình cho đến khi thực sự cần.' },
-        { realLife: 'Đặt sẵn taxi đợi trước cửa sân bay', techConcept: '`<link rel="preconnect">` / `preload`', meaning: 'Mở sớm kết nối DNS+TCP+TLS hoặc tải sớm tài nguyên quan trọng (font, ảnh hero).' },
+        { realLife: 'Túi hút chân không ép gọn quần áo', techConcept: 'Brotli (`br`) / Gzip', meaning: 'Nén không mất dữ liệu (lossless) cho HTML, CSS, JS, JSON, SVG giúp giảm 70–85% dung lượng.' },
+        { realLife: 'Chọn đúng bộ đồ vừa cỡ người thay vì mang cả 3 cỡ', techConcept: 'Ảnh AVIF/WebP + `srcset`', meaning: 'Gửi định dạng ảnh nhẹ nhất và đúng chiều rộng pixel mà màn hình khách thực sự cần.' },
+        { realLife: 'Không mang áo phao mùa đông khi đi tắm biển', techConcept: 'Code Splitting & `loading="lazy"`', meaning: 'Trì hoãn tải mã JS phụ và ảnh dưới màn hình cho đến khi người dùng thực sự cần tới.' },
+        { realLife: 'Đặt sẵn taxi đợi trước cửa sân bay', techConcept: '`<link rel="preconnect">` / `preload`', meaning: 'Mở sớm kết nối DNS+TCP+TLS hoặc kéo sớm tài nguyên trọng yếu (ảnh Hero, font chữ).' },
+        { realLife: 'Gọi món ăn vừa đủ ăn thay vì bê cả thực đơn ra bàn', techConcept: 'API Pagination & Projection', meaning: 'Chỉ truy vấn và trả về đúng 20 bản ghi cùng các cột màn hình hiển thị.' },
       ],
     },
     sections: [
       {
-        heading: 'Bảng chọn chiến lược tối ưu theo từng loại tài nguyên',
+        heading: '1. Bản chất độ chậm trên mạng 4G & 3 thước đo Core Web Vitals',
         paragraphs: [
-          'Mỗi loại file có bản chất nén khác nhau — đặc biệt KHÔNG nén lại những file vốn đã bị nén (như JPEG, WebP, MP4, ZIP) vì chỉ tốn CPU vô ích!',
+          'Nhiều lập trình viên chỉ kiểm tra web trên máy tính văn phòng dùng cáp quang 300 Mbps và CPU mạnh nên tưởng web mình "nhanh lắm". Nhưng trên mạng 4G di động, hai nút thắt chết người luôn song hành: **băng thông biến động** (tải 10 MB trên 4G yếu mất 6–10 giây) và **độ trễ vòng lặp RTT cao** (mỗi vòng DNS + TCP + TLS tới một domain mới mất thêm 120–300ms).',
+          'Để đo lường khách quan trải nghiệm thật của người dùng thay vì cảm giác chủ quan, Google chuẩn hóa 3 chỉ số **Core Web Vitals**: **LCP (Largest Contentful Paint ≤ 2.5s)** đo tốc độ hiện nội dung chính đầu trang (thường là ảnh Hero hoặc tiêu đề lớn); **INP (Interaction to Next Paint ≤ 200ms)** đo độ mượt khi người dùng bấm nút hoặc gõ phím; và **CLS (Cumulative Layout Shift ≤ 0.1)** đo mức độ nội dung bị nhảy lung tung do ảnh/quảng cáo thiếu kích thước cố định.',
+        ],
+      },
+      {
+        heading: '2. Nén truyền tải HTTP (Gzip vs Brotli) & Bắt buộc khai báo Vary',
+        paragraphs: [
+          'Khi trình duyệt gửi request, nó khai báo các thuật toán giải nén mình hỗ trợ trong header `Accept-Encoding: gzip, deflate, br, zstd`. Server hoặc CDN sẽ chọn thuật toán tốt nhất (ưu tiên **Brotli** cho HTTPS), nén payload và phản hồi header `Content-Encoding: br` kèm theo **`Vary: Accept-Encoding`** để báo các bộ nhớ đệm trung gian lưu riêng từng phiên bản nén.',
+          'Tại sao phải phân biệt **nén tĩnh (Pre-compression)** và **nén động (On-the-fly)**? Brotli có thang cấp độ từ 0 đến 11. Ở cấp độ 11, Brotli tìm chuỗi lặp cực sâu nên nén siêu nhỏ nhưng tốn CPU khủng khiếp — chỉ thích hợp chạy 1 lần duy nhất lúc build dự án (sinh sẵn file `.js.br`, `.css.br`). Ngược lại, với JSON API hoặc HTML động tạo ra theo từng request, chỉ nên cấu hình Brotli ở **level 4–5** (nhanh tương đương Gzip nhưng vẫn nén gọn hơn 10–15%).',
         ],
         table: {
-          headers: ['Loại tài nguyên', 'Chiến lược tối ưu tốt nhất', 'Mức giảm thường đạt'],
+          headers: ['Thuật toán / Mức nén', 'Dùng cho loại dữ liệu nào?', 'Tỷ lệ nén (so với gốc)', 'Chi phí CPU Server'],
           rows: [
-            ['HTML, CSS, JS, JSON, SVG', 'Minify + nén **Brotli** (`br`) (fallback Gzip)', 'Giảm **70 – 85%**'],
-            ['Ảnh chụp sản phẩm / banner', 'Chuyển sang **AVIF** / **WebP** + `srcset` đúng chiều rộng', 'Giảm **50 – 85%** so với JPEG/PNG'],
-            ['Ảnh nằm phía dưới màn hình', 'Thêm `loading="lazy"` và `decoding="async"`', 'Tiết kiệm 100% lúc tải đầu'],
-            ['Ảnh Hero (LCP) đầu trang', '**KHÔNG** lazy-load! Dùng `fetchpriority="high"` + `<link rel="preload">`', 'Giảm LCP **300 – 800ms**'],
-            ['Font chữ (`.woff2`)', 'Dùng định dạng `WOFF2` + subset chỉ giữ bộ chữ Latin/Tiếng Việt + `font-display: swap`', 'Giảm **60 – 80%**, không bị tàng hình chữ'],
+            ['**Gzip (level 6)**', 'Fallback cho client/trình duyệt cũ, API động', 'Giảm **65 – 75%**', 'Thấp, cân bằng tốt'],
+            ['**Brotli (level 4–5)**', 'Nén động (on-the-fly) cho HTML SSR và JSON API', 'Giảm **72 – 82%**', 'Thấp – Trung bình (tối ưu cho API)'],
+            ['**Brotli (level 11)**', 'Nén trước lúc build (Pre-compressed) cho JS/CSS/SVG tĩnh', 'Giảm **80 – 88%**', '0% lúc phục vụ (đã nén sẵn thành file `.br`)'],
+            ['**Zstandard (`zstd`)**', 'Chuẩn nén thế hệ mới (Chrome/Edge/Firefox mới & CDN lớn)', 'Giảm **75 – 84%**', 'Cực thấp, giải nén nhanh gấp 3–4× Gzip'],
+            ['**KHÔNG NÉN**', 'Ảnh JPEG/PNG/WebP/AVIF, Video MP4, Font WOFF2, file ZIP', '0% (có thể tăng thêm vài byte)', 'Lãng phí 100% CPU nếu bật nhầm!'],
           ],
         },
       },
       {
-        heading: 'Mẫu HTML chuẩn tối ưu tốc độ tải trang (Core Web Vitals)',
+        heading: '3. Tối ưu Hình ảnh, Font chữ & Mẫu HTML chuẩn Core Web Vitals',
         paragraphs: [
-          'Kết hợp `preconnect`, `preload`, `srcset` và `fetchpriority` đúng chỗ ngay trong phần `<head>` và `<body>`:',
+          'Hình ảnh thường chiếm **50–75% tổng dung lượng** của một trang web. Chuyển từ JPEG/PNG sang **WebP** giảm ngay 25–35%, và sang **AVIF** giảm tới 50% mà mắt thường không thấy suy giảm chất lượng. Kết hợp thuộc tính `srcset` và `sizes` cho phép trình duyệt tự chọn đúng phiên bản ảnh vừa khít độ rộng màn hình thay vì tải ảnh 4K cho màn hình điện thoại 390px.',
+          'Đối với font chữ, luôn dùng định dạng nén sẵn **`.woff2`**, cắt bớt các bộ ký tự không dùng tới (**Font Subsetting** — chỉ giữ Latin và Tiếng Việt thay vì mang cả tiếng Trung/Nhật/Ả Rập), và khai báo `font-display: swap` để trình duyệt hiện ngay chữ bằng font hệ thống thay vì để màn hình trắng trơn trong lúc chờ tải font.',
         ],
+        table: {
+          headers: ['Loại tài nguyên', 'Chiến lược tối ưu tốt nhất', 'Mức cải thiện thực tế'],
+          rows: [
+            ['HTML, CSS, JS, JSON, SVG', 'Minify + nén **Brotli** (`br`) + `Vary: Accept-Encoding`', 'Giảm **70 – 85%** byte truyền tải'],
+            ['Ảnh sản phẩm / bài báo', 'Chuyển sang **AVIF** (fallback WebP) + `srcset` đúng cỡ', 'Giảm **60 – 90%** so với JPEG/PNG gốc'],
+            ['Ảnh dưới màn hình (below the fold)', 'Thêm `loading="lazy"` và `decoding="async"`', 'Tiết kiệm **100%** băng thông ở giây đầu'],
+            ['Ảnh Hero (LCP) đầu trang', '**KHÔNG** lazy-load! Dùng `fetchpriority="high"` + `<link rel="preload">`', 'Rút ngắn LCP thêm **300 – 1.200ms**'],
+            ['Font chữ (`.woff2`)', 'Định dạng `WOFF2` + subset Latin/Tiếng Việt + `font-display: swap`', 'Giảm **60 – 80%**, xóa lỗi tàng hình chữ'],
+          ],
+        },
         code: {
           language: 'html',
-          caption: 'Đoạn HTML tối ưu chuẩn sản xuất cho trang thương mại điện tử',
+          caption: 'Đoạn HTML chuẩn Production tối ưu đồng thời LCP, CLS và băng thông di động',
           content: `<head>
-  <!-- 1. Mở sẵn TCP+TLS tới CDN ảnh và API domain -->
+  <!-- 1. Mở sẵn TCP+TLS tới tối đa 2-4 domain thiết yếu (CDN ảnh & API chính) -->
   <link rel="preconnect" href="https://cdn.shop.vn" crossorigin>
-  <!-- 2. Ưu tiên tải sớm ảnh banner chính (LCP) -->
+  <!-- 2. Báo trình duyệt kéo ngay ảnh Hero (LCP) với độ ưu tiên cao nhất -->
   <link rel="preload" as="image" href="https://cdn.shop.vn/hero-800.avif" fetchpriority="high">
 </head>
 <body>
-  <!-- Ảnh đầu trang: KHÔNG đặt loading="lazy", khai báo sẵn width/height chống nhảy layout (CLS) -->
-  <img src="https://cdn.shop.vn/hero-800.avif"
-       srcset="https://cdn.shop.vn/hero-400.avif 400w, https://cdn.shop.vn/hero-800.avif 800w"
-       sizes="(max-width: 600px) 100vw, 800px"
-       width="800" height="400" fetchpriority="high" alt="Khuyến mãi">
+  <!-- Ảnh Hero đầu trang: TUYỆT ĐỐI không lazy-load, đặt sẵn width/height chống nhảy CLS -->
+  <picture>
+    <source type="image/avif"
+            srcset="https://cdn.shop.vn/hero-400.avif 400w, https://cdn.shop.vn/hero-800.avif 800w"
+            sizes="(max-width: 600px) 100vw, 800px">
+    <img src="https://cdn.shop.vn/hero-800.webp"
+         width="800" height="400" fetchpriority="high" alt="Khuyến mãi Flash Sale">
+  </picture>
 
-  <!-- Ảnh sản phẩm phía dưới: bật lazy-load -->
-  <img src="https://cdn.shop.vn/item-1.webp" loading="lazy" decoding="async" width="300" height="300" alt="Giày thể thao">
+  <!-- Ảnh sản phẩm nằm phía dưới màn hình: bật lazy-load + giải mã bất đồng bộ -->
+  <img src="https://cdn.shop.vn/item-1.webp"
+       loading="lazy" decoding="async"
+       width="300" height="300" alt="Giày chạy bộ">
 </body>`,
+        },
+      },
+      {
+        heading: '4. Giảm gánh nặng JavaScript (Code Splitting) & Resource Hints đúng liều lượng',
+        paragraphs: [
+          'Một quy tắc kinh điển của kỹ sư hiệu năng web: **1 MB JavaScript đắt gấp nhiều lần 1 MB ảnh JPEG**. Với ảnh, trình duyệt chỉ cần giải mã pixel trên luồng phụ rồi vẽ lên màn hình. Với JavaScript, sau khi giải nén Brotli, trình duyệt phải **phân tích cú pháp (parse), biên dịch (compile) và thực thi (execute)** toàn bộ mã gốc trên luồng chính (**Main Thread**) — khóa cứng thao tác bấm nút và cuộn trang của người dùng trên điện thoại Android tầm trung.',
+          'Cách xử lý tận gốc là **Tree Shaking** (loại bỏ hàm không dùng khi build — ví dụ dùng `date-fns` thay vì ôm cả `moment.js`) và **Route-based Code Splitting** (dùng dynamic `import()` để chỉ tải code của đúng trang khách đang mở). Kết hợp thêm `<link rel="preconnect">` cho 2–4 domain tối quan trọng để triệt tiêu độ trễ bắt tay mạng.',
+        ],
+      },
+      {
+        heading: '5. Cắt gọn Payload JSON API, Cấu hình Nginx Brotli & Xóa N+1 Query',
+        paragraphs: [
+          'Ở tầng Backend, lỗi phổ biến nhất khiến API nặng hàng trăm KB là dùng `SELECT *` trả về cả cột mô tả HTML dài hàng nghìn chữ hoặc nhồi 500 bản ghi vào 1 response không phân trang. Chưa kể lỗi **N+1 Query** (1 query lấy 50 sản phẩm + 50 query lẻ lấy ảnh từng sản phẩm) làm thời gian chờ byte đầu tiên (**TTFB**) phình lên cả giây dù JSON đã nén.',
+          'Chuẩn kỹ thuật luôn áp dụng: **Pagination** (Cursor hoặc Offset với `limit=20`), **Field Projection** (chỉ trả đúng field màn hình danh sách cần), dùng `JOIN` hoặc `WHERE id IN (...)` xóa N+1 Query, và cấu hình nén Brotli đúng MIME type ngay trên Nginx/CDN:',
+        ],
+        code: {
+          language: 'nginx',
+          caption: 'Cấu hình Nginx Brotli chuẩn Production (nén động lv4 cho API/HTML, phục vụ file .br tĩnh)',
+          content: `# Phục vụ file .br đã nén sẵn lúc build (level 11) mà không tốn CPU runtime
+brotli_static on;
+
+# Bật nén động cho API JSON & HTML với level 4 (nhanh và gọn)
+brotli on;
+brotli_comp_level 4;
+brotli_min_length 1024; # File < 1 KB không cần nén vì header tốn thêm byte
+
+# CHỈ nén các loại MIME văn bản — TUYỆT ĐỐI loại trừ ảnh JPEG/WebP/AVIF & video MP4
+brotli_types
+  text/plain text/css text/xml text/javascript
+  application/javascript application/json application/xml image/svg+xml;
+
+# Bắt buộc để CDN lưu cache tách biệt giữa bản Brotli, Gzip và bản không nén
+gzip_vary on;`,
         },
       },
     ],
     edgeCases: [
       {
         title: 'Đặt nhầm `loading="lazy"` lên ảnh Hero Banner đầu trang',
-        scenario: 'Lập trình viên thấy `loading="lazy"` hay quá nên gắn tự động cho TẤT CẢ thẻ `<img>` trong toàn bộ ứng dụng.',
-        impact: 'Trình duyệt trì hoãn tải ảnh chính (Hero) cho đến khi tính xong layout và chạy JS → chỉ số **LCP (Largest Contentful Paint)** xấu đi thêm 500ms–1.5 giây!',
-        mitigation: 'Tuyệt đối KHÔNG dùng `loading="lazy"` cho các ảnh nằm trong khung nhìn đầu tiên (above the fold); ngược lại hãy gắn `fetchpriority="high"`.',
+        scenario: 'Đội Frontend viết component `<AppImage>` gắn mặc định `loading="lazy"` cho TẤT CẢ thẻ `<img>` trong toàn bộ dự án để "cho tiện".',
+        impact: 'Trình duyệt trì hoãn tải tấm ảnh chính (Hero Banner) cho tới tận sau khi tải xong CSS/JS và tính toán xong khung nhìn → chỉ số **LCP** tụt thảm hại thêm 500ms–1.5 giây!',
+        mitigation: 'Component ảnh bắt buộc có prop `priority={true}` cho ảnh đầu trang (bỏ `loading="lazy"`, tự động gắn `fetchpriority="high"`), chỉ bật `loading="lazy"` cho ảnh nằm dưới khung nhìn đầu tiên.',
       },
       {
-        title: 'Bật Brotli level 11 (nén tối đa) theo thời gian thực (on-the-fly) trên Nginx',
-        scenario: 'Admin cấu hình `brotli_comp_level 11;` nén động cho mọi JSON response trên server API.',
-        impact: 'Brotli level 11 cực kỳ tốn CPU — nén 1 file 500 KB có thể mất 200ms CPU, làm server chậm đi thay vì nhanh lên!',
-        mitigation: 'Chỉ dùng **Brotli level 11 khi nén trước lúc build (pre-compressed)** cho file tĩnh (JS/CSS); còn nén động cho API/HTML chỉ nên để **level 4–5** (nhanh tương đương Gzip nhưng vẫn nén gọn hơn).',
+        title: 'Bật Brotli level 11 nén động (on-the-fly) trên Nginx API Gateway',
+        scenario: 'Kỹ sư thấy tài liệu ghi Brotli hỗ trợ tới level 11 nên cấu hình `brotli_comp_level 11;` cho mọi response động.',
+        impact: 'Khi lưu lượng Flash Sale tăng lên 2.000 req/s, CPU máy chủ Nginx lập tức chạm ngưỡng 100%, thời gian nén từng JSON tăng vọt lên 150–300ms gây timeout dây chuyền!',
+        mitigation: 'Chỉ dùng **Brotli level 11** khi nén trước trong bước CI/CD build (`brotli_static on;`); còn nén động cho HTML/JSON chỉ dùng **level 4–5**.',
+      },
+      {
+        title: 'Trả về bản nén Brotli nhưng quên header `Vary: Accept-Encoding`',
+        scenario: 'Origin Server nén Brotli trả qua CDN/Reverse Proxy nhưng không đính kèm header `Vary: Accept-Encoding`.',
+        impact: 'CDN cache bản nhị phân Brotli từ request của Chrome rồi vô tình phục vụ nguyên cục nhị phân đó cho một client cũ hoặc bot chỉ hiểu Gzip/không nén → client không giải nén được và hiển thị toàn ký tự rác hoặc trắng trang!',
+        mitigation: 'Luôn kiểm tra response từ Origin và CDN có đủ cặp `Content-Encoding` + `Vary: Accept-Encoding`.',
+      },
+      {
+        title: 'Lạm dụng 10+ thẻ `<link rel="preconnect">` và `<link rel="preload">` trong `<head>`',
+        scenario: 'Lập trình viên nhét `preconnect` cho mọi domain quảng cáo, chat widget, analytics và `preload` cho 15 ảnh cùng lúc.',
+        impact: 'Trình duyệt phải mở hàng loạt phiên TCP+TLS và kéo file không thiết yếu ngay giây đầu tiên, tranh giành băng thông và CPU với chính file CSS và ảnh Hero cốt lõi — làm trang CHẬM hơn!',
+        mitigation: 'Chỉ `preconnect` tới tối đa **2–4 origin thiết yếu nhất** (CDN ảnh/font, API chính) và chỉ `preload` đúng 1–2 tài nguyên quyết định LCP.',
       },
     ],
     juniorVsSenior: [
       {
-        topic: 'Tối ưu dung lượng ảnh người dùng upload',
-        junior: 'Lưu nguyên file ảnh 5 MB khách chụp từ điện thoại rồi hiển thị thu nhỏ bằng CSS `width: 200px`.',
-        senior: 'Resize & convert tự động qua Image CDN (Cloudflare Images / Imgproxy / Sharp) thành nhiều cỡ `srcset` ở định dạng **AVIF/WebP**, giảm 95% băng thông.',
+        topic: 'Xử lý ảnh người dùng upload lên hệ thống',
+        junior: 'Lưu nguyên file ảnh 5 MB khách chụp từ điện thoại vào S3 rồi hiển thị thu nhỏ bằng CSS `width: 200px` trên danh sách sản phẩm.',
+        senior: 'Đưa ảnh qua Image CDN / Pipeline (Cloudflare Images, Imgproxy, Sharp) tự động resize nhiều kích cỡ `srcset`, bỏ metadata EXIF thừa và chuyển sang **AVIF/WebP**, giảm 95% băng thông.',
+      },
+      {
+        topic: 'Tối ưu JavaScript trên điện thoại cấu hình thấp',
+        junior: 'Thấy file `bundle.js` nén Brotli từ 2.5 MB xuống còn 500 KB là yên tâm nghĩ trang đã rất nhẹ.',
+        senior: 'Hiểu rằng CPU điện thoại vẫn phải parse & thực thi đủ 2.5 MB JS gốc nên dùng **Bundle Analyzer + Code Splitting + Tree Shaking** để cắt giảm kích thước JS gốc (uncompressed) xuống dưới 300 KB cho màn hình đầu.',
+      },
+      {
+        topic: 'Cấu hình nén Brotli trên Production',
+        junior: 'Bật `brotli_comp_level 11` nén động cho mọi loại file kể cả `.jpg`, `.png`, `.mp4`.',
+        senior: 'Pre-compress file tĩnh JS/CSS ở level 11 lúc build, dùng level 4–5 cho HTML/JSON động, loại trừ toàn bộ MIME nhị phân đã nén sẵn và đảm bảo có `Vary: Accept-Encoding`.',
+      },
+      {
+        topic: 'Thiết kế API danh sách cho Mobile & Web',
+        junior: 'Tái sử dụng API chi tiết trả về nguyên 50 trường dữ liệu kèm cả mảng bình luận cho màn hình danh sách.',
+        senior: 'Tách DTO riêng gọn nhẹ cho danh sách (Projection), bắt buộc Pagination (`limit=20`) và xóa sạch N+1 Query bằng `JOIN` hoặc batch loading.',
       },
     ],
     myths: [
       {
-        myth: 'Nén ảnh JPEG/PNG bằng Gzip hoặc Brotli trên server web sẽ giúp ảnh nhẹ hơn nữa.',
-        truth: 'Hoàn toàn vô ích (thậm chí làm file phình thêm vài byte và đốt CPU server)! JPEG, PNG, WebP, AVIF, MP4 đều là các định dạng **đã được nén sẵn**. Chỉ cấu hình Gzip/Brotli cho các loại MIME dạng văn bản (`text/*`, `application/javascript`, `application/json`, `image/svg+xml`).',
+        myth: 'Bật nén Gzip hoặc Brotli cho ảnh JPEG/PNG/WebP trên Nginx sẽ giúp ảnh nhẹ hơn nữa.',
+        truth: 'Hoàn toàn vô ích và phản tác dụng! JPEG, PNG, WebP, AVIF, WOFF2 và MP4 đều đã được nén bằng thuật toán chuyên dụng; nén thêm bằng Gzip/Brotli hầu như không giảm được byte nào mà còn đốt CPU server.',
+      },
+      {
+        myth: 'Gắn `loading="lazy"` cho 100% ảnh trên trang sẽ luôn giúp trang đạt điểm 100 Lighthouse.',
+        truth: 'Sai hoàn toàn với ảnh nằm trong khung nhìn đầu tiên (above the fold)! Gắn lazy-load cho ảnh Hero banner khiến trình duyệt trì hoãn tải nó, làm điểm **LCP** giảm nặng.',
+      },
+      {
+        myth: 'Chỉ cần nén JavaScript bằng Brotli nhỏ lại là điện thoại giá rẻ sẽ hết giật lag.',
+        truth: 'Brotli chỉ tiết kiệm thời gian tải qua mạng. Khi tới máy, trình duyệt vẫn phải giải nén và chạy toàn bộ kích thước gốc trên Main Thread — muốn mượt (tốt INP) bắt buộc phải giảm lượng JS gốc bằng Code Splitting.',
+      },
+      {
+        myth: 'Đặt càng nhiều `<link rel="preconnect">` cho mọi domain bên thứ 3 thì trang càng tải nhanh.',
+        truth: 'Mỗi kết nối `preconnect` tiêu tốn CPU bắt tay TLS và chiếm băng thông khởi tạo; đặt quá 4 domain sẽ cạnh tranh trực tiếp với CSS/JS cốt lõi, làm chậm tốc độ hiển thị đầu trang.',
       },
     ],
     references: [
       { label: 'web.dev — Optimize Largest Contentful Paint (LCP)', url: 'https://web.dev/articles/optimize-lcp' },
       { label: 'MDN — HTTP Compression & Content-Encoding', url: 'https://developer.mozilla.org/en-US/docs/Web/HTTP/Compression' },
+      { label: 'web.dev — Establish network connections early (preconnect)', url: 'https://web.dev/articles/preconnect-and-dns-prefetch' },
+      { label: 'web.dev — Choose the right image format (AVIF & WebP)', url: 'https://web.dev/articles/choose-the-right-image-format' },
     ],
   },
   realWorld: [
     {
-      app: 'VNExpress / Shopee Mobile Web',
-      tag: 'Core Web Vitals & WebP',
-      title: 'Cắt giảm 70% dung lượng ảnh để khách 4G vùng sâu vẫn lướt mượt',
+      app: 'Shopee & Tiki Mobile Web',
+      tag: '4G Optimization & WebP/AVIF',
+      title: 'Cắt giảm hơn 70% dung lượng trang danh mục để khách 4G vùng nông thôn vẫn lướt mượt',
       story:
-        'Trên một trang danh mục Shopee có hơn 50 ảnh sản phẩm. Nếu dùng ảnh JPEG gốc 200 KB thì riêng ảnh đã tốn 10 MB! Shopee tự động chuyển đổi sang **WebP** đúng kích thước ô vuông nhỏ (~15–25 KB/ảnh), bật `loading="lazy"` cho hàng dưới và nén toàn bộ API JSON bằng **Brotli**, giúp thời gian hiển thị trên mạng 4G trung bình chỉ còn dưới 1.5 giây.',
-      takeaway: 'Cứ giảm được 100ms tốc độ tải trang trên thương mại điện tử có thể tăng thêm ~1% tỷ lệ chuyển đổi mua hàng.',
+        'Trên một trang tìm kiếm Shopee/Tiki hiển thị hơn 50 ảnh sản phẩm cùng lúc. Nếu giữ ảnh JPEG gốc 200 KB thì riêng phần ảnh đã ngốn 10 MB! Các sàn TMĐT tự động chuyển đổi toàn bộ ảnh qua Image CDN sang **WebP/AVIF** cắt đúng ô vuông nhỏ (~15–25 KB/ảnh), bật `loading="lazy"` cho các hàng dưới, chia nhỏ gói JS theo từng luồng (Trang chủ / Chi tiết / Giỏ hàng) và nén toàn bộ API JSON bằng **Brotli**, đưa thời gian LCP trên mạng 4G xuống dưới 1.5 giây.',
+      takeaway: 'Trong thương mại điện tử, cứ rút ngắn được 100ms tốc độ tải trang có thể kéo tăng thêm ~1% tỷ lệ chuyển đổi đơn hàng.',
+    },
+    {
+      app: 'VNExpress',
+      tag: 'LCP, CLS & Font Subsetting',
+      title: 'Giữ màn hình báo điện tử không bị nhảy chữ (CLS) và hiện ảnh bìa tức thì',
+      story:
+        'Với hàng triệu độc giả đọc báo bằng điện thoại trên mạng di động mỗi sáng, VNExpress tối ưu ảnh đại diện bài viết đầu trang bằng kích thước responsive vừa khung nhìn, không lazy-load ảnh chính, chừa sẵn khung kích thước (`width`/`height` hoặc `aspect-ratio`) cho cả ảnh lẫn khung quảng cáo để tránh trượt dòng chữ lúc đang đọc (CLS), đồng thời nén HTML/CSS/JS bằng Brotli qua CDN.',
+      takeaway: 'Tối ưu tốc độ không chỉ là "tải nhanh" (LCP) mà còn phải "ổn định khung hình" (CLS) để người dùng không bấm nhầm nút vì trang bị giật nhảy.',
+    },
+    {
+      app: 'Cloudflare Global Network',
+      tag: 'Brotli & Zstd at Scale',
+      title: 'Tiết kiệm hàng chục phần trăm băng thông Internet toàn cầu nhờ nén hiện đại ở tầng Edge',
+      story:
+        'Cloudflare công bố việc chuyển từ Gzip sang **Brotli** (và gần đây là **Zstandard**) ở tầng Edge giúp giảm trung bình thêm 15–25% kích thước payload cho HTML, CSS, JS và JSON trên hàng triệu website. Đặc biệt, Cloudflare áp dụng chiến lược tách bạch: nén động mức trung bình (level 4) cho nội dung tạo theo thời gian thực để giữ độ trễ CPU dưới vài mili-giây, trong khi nén tối đa (level 11) cho tài nguyên tĩnh được lưu cache lâu dài.',
+      takeaway: 'Chọn đúng mức nén theo tính chất dữ liệu (Tĩnh = level cao cache lâu; Động = level vừa tối ưu CPU) là bài toán cân bằng kinh điển của hệ thống lớn.',
     },
   ],
   lab: {
-    summary: 'Kiểm tra trực tiếp nén Brotli/Gzip và dung lượng thực tế của một website Việt Nam bằng DevTools và `curl`.',
-    tools: ['Chrome DevTools (Network & Lighthouse)', 'Terminal', 'curl'],
+    summary: 'Thực hành đo trực tiếp dung lượng nén Brotli vs không nén, kiểm tra header `Content-Encoding` / `Vary` bằng `curl.exe` trên Windows PowerShell và phân tích Transferred Size / Core Web Vitals trên Chrome DevTools.',
+    tools: ['Windows PowerShell', 'curl.exe', 'Chrome DevTools (Network & Lighthouse)'],
     steps: [
       {
-        title: 'So sánh dung lượng có nén Brotli vs không nén bằng `curl`',
-        instruction: 'Chạy 2 lệnh sau để thấy sự chênh lệch byte truyền qua mạng khi có và không có `Accept-Encoding: br`.',
-        command: 'curl.exe -s -o /dev/null -w "Khong nen: %{size_download} bytes\\n" https://vnexpress.net && curl -s -H "Accept-Encoding: br" -o /dev/null -w "Nen Brotli: %{size_download} bytes\\n" https://vnexpress.net',
-        expectedOutput: 'Khong nen: ~250.000 bytes | Nen Brotli: ~50.000 bytes (giảm ~80%!).',
+        title: 'Bước 1: Đo kích thước trang HTML khi KHÔNG yêu cầu nén bằng `curl.exe`',
+        instruction: 'Mở Windows PowerShell và chạy lệnh sau để đo chính xác số byte truyền qua mạng khi client không gửi header `Accept-Encoding`.',
+        command: 'curl.exe -s -o NUL -w "Khong nen: %{size_download} bytes" https://vnexpress.net',
+        expectedOutput: 'Khong nen: 248320 bytes',
+        tip: 'Trên Windows PowerShell luôn gõ rõ `curl.exe` (nếu chỉ gõ `curl` PowerShell sẽ chạy nhầm lệnh `Invoke-WebRequest`) và dùng `NUL` thay cho `/dev/null`.',
       },
       {
-        title: 'Soi kích thước "Transferred" vs "Resource Size" trong Chrome DevTools',
-        instruction: 'Mở Chrome → F12 → Tab Network → bật cột **Size** → tải lại trang. Số dòng trên là dung lượng thật truyền qua mạng (đã nén), số dòng dưới là dung lượng sau khi giải nén.',
+        title: 'Bước 2: So sánh khi bật nén Brotli (`Accept-Encoding: br`) bằng `curl.exe`',
+        instruction: 'Gửi lại đúng URL đó nhưng thêm header `Accept-Encoding: br` để xem dung lượng giảm ngoạn mục tới mức nào.',
+        command: 'curl.exe -s -H "Accept-Encoding: br" -o NUL -w "Nen Brotli: %{size_download} bytes" https://vnexpress.net',
+        expectedOutput: 'Nen Brotli: 49180 bytes',
+        tip: 'Từ ~248 KB tụt xuống ~49 KB — giảm ngay ~80% dung lượng chỉ bằng 1 dòng header thương lượng nén!',
+      },
+      {
+        title: 'Bước 3: Kiểm tra cặp header `Content-Encoding` và `Vary` của máy chủ',
+        instruction: 'Dùng `curl.exe -sI` (chỉ lấy HTTP Response Headers) kết hợp `Select-String` của PowerShell để kiểm tra server có khai báo đủ thuật toán nén và `Vary: Accept-Encoding` hay không.',
+        command: 'curl.exe -sI -H "Accept-Encoding: br, gzip" https://vnexpress.net | Select-String -Pattern "content-encoding|vary"',
+        expectedOutput: 'content-encoding: br\nvary: Accept-Encoding',
+        tip: 'Nếu thấy `content-encoding: br` mà thiếu `vary: Accept-Encoding`, hệ thống CDN rất dễ cache nhầm bản nén cho client không hỗ trợ.',
+      },
+      {
+        title: 'Bước 4: Soi "Transferred" vs "Resource Size" và cột Priority trong Chrome DevTools',
+        instruction: 'Mở Chrome → nhấn `F12` → chọn tab **Network** → tích **Disable cache** → chuột phải vào tiêu đề bảng chọn thêm cột **Priority** → nhấn `F5` tải lại trang. Ở cột **Size**, số dòng trên là dung lượng thật qua mạng (đã nén), số dòng dưới là dung lượng gốc sau khi giải nén (ví dụ 85 KB / 360 KB).',
+      },
+      {
+        title: 'Bước 5: Đo Core Web Vitals thực tế trên mạng giả lập 4G bằng Lighthouse',
+        instruction: 'Chuyển sang tab **Lighthouse** trong Chrome DevTools → chọn chế độ **Mobile** → tích **Performance** → bấm **Analyze page load**. Quan sát chỉ số **LCP**, **CLS**, mục **Serve images in next-gen formats** và **Reduce unused JavaScript** để xem cơ hội cắt giảm byte thực tế.',
       },
     ],
     reflectionQuestions: [
-      'Tại sao phải đặt sẵn thuộc tính `width` và `height` (hoặc `aspect-ratio`) cho thẻ `<img>` dù đã tối ưu sang WebP?',
-      'Sự khác nhau giữa `<link rel="preconnect">` và `<link rel="preload">` là gì?',
+      'Tại sao phải đặt sẵn thuộc tính `width` và `height` (hoặc `aspect-ratio`) cho thẻ `<img>` dù ảnh đã được tối ưu nhẹ sang AVIF?',
+      'Sự khác nhau cốt lõi giữa `<link rel="preconnect">` và `<link rel="preload">` là gì, và khi nào dùng cái nào?',
+      'Nếu bạn thấy trong Chrome DevTools một file JS có Transferred Size = 180 KB nhưng Resource Size = 950 KB, điều đó cảnh báo gì cho điện thoại Android cấu hình thấp?',
+      'Vì sao trên Windows PowerShell ta phải dùng `curl.exe` và `-o NUL` thay vì `curl` và `/dev/null`?',
     ],
   },
   quiz: [
     {
       id: 'm9-04-q1',
       kind: 'single',
-      prompt: 'Cặp HTTP Header nào dùng để trình duyệt và máy chủ thỏa thuận nén dữ liệu bằng Brotli (`br`) hoặc Gzip?',
+      prompt: 'Cặp HTTP Header nào dùng để trình duyệt và máy chủ thương lượng nén dữ liệu bằng Brotli (`br`) hoặc Gzip?',
       options: [
         'Content-Type và Accept-Language',
         'Accept-Encoding (Client gửi) và Content-Encoding (Server trả)',
@@ -238,90 +484,114 @@ export const m9_04_payload_opt: Lesson = {
         'Upgrade và Connection',
       ],
       correctIndex: 1,
-      explanation: 'Client báo các thuật toán nó hiểu qua `Accept-Encoding: br, gzip`, Server nén xong và khai báo thuật toán đã dùng trong `Content-Encoding: br`.',
+      explanation: 'Client báo các thuật toán nó hiểu qua `Accept-Encoding: br, gzip`; Server chọn thuật toán nén rồi khai báo trong `Content-Encoding: br` (kèm `Vary: Accept-Encoding`).',
     },
     {
       id: 'm9-04-q2',
       kind: 'single',
       prompt: 'Loại tài nguyên nào sau đây **KHÔNG NÊN** bật nén Gzip/Brotli trên Nginx/CDN vì vô tác dụng và lãng phí CPU?',
-      options: ['application/json', 'text/javascript', 'image/webp và video/mp4', 'image/svg+xml'],
+      options: ['application/json', 'text/javascript', 'image/webp, image/avif và video/mp4', 'image/svg+xml'],
       correctIndex: 2,
-      explanation: 'WebP, AVIF, JPEG, MP4 là các định dạng nhị phân đã được nén sẵn; nén thêm bằng Gzip/Brotli hầu như không giảm được byte nào mà còn đốt CPU.',
+      explanation: 'WebP, AVIF, JPEG, MP4 và WOFF2 là các định dạng nhị phân đã nén sẵn; nén thêm bằng Gzip/Brotli không giảm được byte nào mà còn đốt CPU. Riêng `image/svg+xml` là văn bản XML nên nén Brotli cực kỳ hiệu quả!',
     },
     {
       id: 'm9-04-q3',
       kind: 'incident',
-      context: 'Đội Frontend vừa thêm `loading="lazy"` cho toàn bộ 100% ảnh trên trang chủ. Điểm tốc độ Google Lighthouse không tăng mà chỉ số LCP (Largest Contentful Paint) lại tụt thảm hại từ 1.8s xuống 3.4s!',
-      prompt: 'Nguyên nhân gây tụt LCP là gì?',
+      context: 'Đội Frontend vừa thêm mặc định `loading="lazy"` vào component `<Image>` dùng chung cho 100% ảnh trên toàn bộ trang chủ. Sau khi deploy, điểm Google Lighthouse không tăng mà chỉ số LCP (Largest Contentful Paint) lại tụt thảm hại từ 1.7s xuống 3.3s!',
+      prompt: 'Nguyên nhân trực tiếp gây tụt chỉ số LCP là gì?',
       options: [
-        'Trình duyệt không hỗ trợ `loading="lazy"`',
-        'Đã gắn nhầm `loading="lazy"` lên cả ảnh banner chính (Hero Image) ở ngay màn hình đầu tiên, làm trình duyệt trì hoãn tải nó',
-        'Thuộc tính `loading="lazy"` làm ảnh biến thành định dạng BMP',
-        'Do bật Brotli xung đột với lazy loading',
+        'Trình duyệt Chrome không hỗ trợ thuộc tính `loading="lazy"`',
+        'Đã gắn nhầm `loading="lazy"` lên cả ảnh banner chính (Hero Image) ở màn hình đầu tiên, làm trình duyệt trì hoãn tải nó',
+        'Thuộc tính `loading="lazy"` tự động chuyển ảnh AVIF ngược lại thành PNG',
+        'Do bật nén Brotli xung đột với thuộc tính `loading="lazy"`',
       ],
       correctIndex: 1,
-      explanation: 'Ảnh nằm trong khung nhìn đầu tiên (above the fold / ảnh LCP) phải được tải ngay lập tức (`fetchpriority="high"`), tuyệt đối không đặt `loading="lazy"`.',
+      explanation: 'Ảnh nằm trong khung nhìn đầu tiên (above the fold / ảnh LCP) phải được trình duyệt tải ngay ở độ ưu tiên cao nhất (`fetchpriority="high"`), tuyệt đối không đặt `loading="lazy"`.',
     },
     {
       id: 'm9-04-q4',
       kind: 'single',
-      prompt: 'Thẻ `<link rel="preconnect" href="https://cdn.example.com">` giúp tiết kiệm thời gian ở công đoạn nào?',
+      prompt: 'Thẻ `<link rel="preconnect" href="https://cdn.shop.vn">` giúp tiết kiệm thời gian ở công đoạn nào?',
       options: [
-        'Tự động nén ảnh từ PNG sang AVIF',
+        'Tự động chuyển đổi ảnh từ PNG sang AVIF ngay trong trình duyệt',
         'Thực hiện sớm các bước DNS Lookup, TCP Handshake và TLS Handshake tới domain đó trước khi trình duyệt cần tải tài nguyên',
-        'Xóa bộ nhớ đệm của trình duyệt',
-        'Bỏ qua kiểm tra CORS',
+        'Tải trước toàn bộ cơ sở dữ liệu sản phẩm về máy khách',
+        'Bỏ qua toàn bộ kiểm tra bảo mật CORS',
       ],
       correctIndex: 1,
-      explanation: '`preconnect` khởi tạo trước kết nối mạng (DNS + TCP + TLS) tới một origin quan trọng, giúp tiết kiệm 100–300ms khi tài nguyên thật sự được yêu cầu.',
+      explanation: '`preconnect` khởi tạo sớm kết nối mạng (DNS + TCP + TLS) tới 2–4 origin thiết yếu, giúp tiết kiệm 100–250ms khi trình duyệt phát hiện ảnh hoặc API nằm trên domain đó.',
     },
     {
       id: 'm9-04-q5',
       kind: 'single',
-      prompt: 'Kỹ thuật **Code Splitting** trong các ứng dụng React/Vue/Next.js giải quyết vấn đề gì?',
+      prompt: 'Kỹ thuật **Code Splitting** trong các ứng dụng React/Vue/Next.js giải quyết vấn đề cốt lõi nào?',
       options: [
-        'Chia nhỏ 1 gói JavaScript khổng lồ thành nhiều chunk nhỏ theo từng trang/tính năng để trình duyệt chỉ tải phần cần thiết lúc ban đầu',
-        'Tách mật khẩu người dùng thành 2 nửa',
-        'Chia đôi cơ sở dữ liệu SQL',
-        'Chuyển mã JavaScript sang chạy trên DNS',
+        'Chia 1 gói JavaScript khổng lồ thành nhiều chunk nhỏ theo từng trang/tính năng để trình duyệt chỉ tải, parse và thực thi phần cần thiết lúc ban đầu',
+        'Tách mật khẩu người dùng thành 2 phần trước khi gửi lên server',
+        'Chia đôi bảng cơ sở dữ liệu SQL thành 2 server khác nhau',
+        'Chuyển toàn bộ mã JavaScript sang định dạng hình ảnh WebP',
       ],
       correctIndex: 0,
-      explanation: 'Code Splitting giảm mạnh lượng JS phải tải, giải mã và thực thi ở lần mở trang đầu tiên, cải thiện cả thời gian tải lẫn độ mượt tương tác (INP).',
+      explanation: 'Code Splitting giảm mạnh lượng JavaScript gốc phải tải và chạy trên Main Thread ở lần mở trang đầu tiên, cải thiện đồng thời tốc độ tải lẫn độ mượt tương tác (INP).',
+    },
+    {
+      id: 'm9-04-q6',
+      kind: 'incident',
+      context: 'Trong đợt Flash Sale, đội Ops vừa bật `brotli_comp_level 11` nén động cho mọi API JSON trên Nginx và quên cấu hình `Vary: Accept-Encoding`. Lập tức CPU Nginx vọt lên 100% gây timeout 504, đồng thời một số thiết bị IoT/client cũ nhận về toàn ký tự nhị phân rác!',
+      prompt: 'Cách khắc phục triệt để cả hai sự cố trên là gì?',
+      options: [
+        'Tắt hoàn toàn nén trên toàn hệ thống và gửi nguyên file thô',
+        'Hạ nén động xuống Brotli level 4–5 (chỉ dùng level 11 cho file tĩnh nén sẵn lúc build) và bắt buộc thêm header `Vary: Accept-Encoding`',
+        'Nâng `brotli_comp_level` lên 15 để nén nhỏ hơn nữa',
+        'Chuyển tất cả API JSON sang định dạng ảnh JPEG',
+      ],
+      correctIndex: 1,
+      explanation: 'Brotli level 11 nén động đốt CPU cực mạnh nên chỉ dùng cho static pre-compression; API động dùng level 4–5 là tối ưu. Đồng thời `Vary: Accept-Encoding` ngăn CDN phục vụ nhầm bản nhị phân Brotli cho client không hỗ trợ.',
     },
   ],
   interview: [
     {
-      question: 'Tại sao nén ảnh giảm được dung lượng mạng, nhưng nén quá nhiều JavaScript bằng Brotli vẫn có thể khiến điện thoại giá rẻ bị giật lag?',
+      question: 'Tại sao nén ảnh giảm được dung lượng mạng, nhưng nén file JavaScript khổng lồ bằng Brotli vẫn có thể khiến điện thoại Android tầm trung bị giật lag?',
       answer:
-        'Brotli chỉ giảm **dung lượng truyền tải qua mạng** (byte over the wire). Khi tới điện thoại, trình duyệt vẫn phải giải nén, **parse (phân tích cú pháp), biên dịch và thực thi** toàn bộ kích thước gốc của JavaScript trên CPU chính (Main Thread). Do đó **1 MB JavaScript chậm hơn nhiều lần so với 1 MB ảnh** — bắt buộc phải giảm lượng JS gốc bằng Tree Shaking và Code Splitting!',
+        'Brotli chỉ thu nhỏ **số byte truyền qua mạng** (Transferred Size). Khi tới thiết bị, trình duyệt vẫn phải giải nén, **parse (phân tích cú pháp), compile (biên dịch) và execute (thực thi)** toàn bộ kích thước gốc của JavaScript trên luồng chính (**Main Thread**). Do đó **1 MB JavaScript chậm hơn nhiều lần so với 1 MB ảnh** — bắt buộc phải giảm lượng JS gốc bằng Tree Shaking, Code Splitting và loại bỏ thư viện thừa.',
+    },
+    {
+      question: 'Phân biệt vai trò của `loading="lazy"`, `fetchpriority="high"`, `<link rel="preconnect">` và `<link rel="preload">` khi tối ưu LCP?',
+      answer:
+        '- `preconnect`: Mở sớm đường ống mạng (DNS+TCP+TLS) tới 2–4 origin thiết yếu (chưa tải file).\n- `preload`: Ép trình duyệt tải sớm 1 tài nguyên cụ thể (như ảnh Hero ẩn trong CSS hoặc font WOFF2) ngay khi đọc `<head>`.\n- `fetchpriority="high"`: Gắn trực tiếp lên thẻ `<img>` Hero để nâng độ ưu tiên tải lên mức cao nhất.\n- `loading="lazy"`: Chỉ dùng cho ảnh nằm dưới màn hình (below the fold) để nhường băng thông cho ảnh Hero; tuyệt đối KHÔNG gắn lên ảnh LCP.',
+    },
+    {
+      question: 'Bạn sẽ xử lý ra sao nếu phát hiện 1 API danh sách sản phẩm trả về JSON 600 KB và mất 900ms TTFB?',
+      answer:
+        'Tôi sẽ xử lý theo 3 lớp: (1) **Database**: kiểm tra EXPLAIN và loại bỏ N+1 Query (gộp bằng `JOIN` hoặc `IN (...)`), đánh index đúng điều kiện lọc để kéo TTFB xuống dưới 100ms; (2) **Payload Shape**: áp dụng Pagination (20–30 item/lần) và Field Projection (loại bỏ mô tả HTML dài, review, trường nội bộ thừa) thu gọn JSON gốc xuống ~10 KB; (3) **Transport**: bật nén động Brotli level 4–5 kèm `Vary: Accept-Encoding` và cache ngắn ở CDN/Redis nếu là danh sách công khai.',
     },
   ],
   deliverable: {
-    title: 'Kế hoạch "giảm cân" cho một trang tin tức nặng 8.5 MB',
-    brief: `Một trang tin tức hiện tại tải mất 7 giây trên 4G với số liệu DevTools:
-- \`app.js\`: 2.4 MB (chưa nén, chứa cả thư viện biểu đồ & trình soạn thảo admin)
-- 1 ảnh bìa bài báo (Hero): JPEG 1.8 MB (kích thước 3000×2000px), đang đặt \`loading="lazy"\`
-- 12 ảnh minh họa bên dưới: tổng 4.0 MB PNG
-- API \`GET /article/123\`: 300 KB JSON (trả kèm toàn bộ 500 bình luận cũ).
-Viết kế hoạch tối ưu gồm 4 bước cụ thể kèm ước tính dung lượng mới.`,
+    title: 'Kế hoạch "giảm cân" toàn diện cho trang tin tức nặng 8.5 MB (LCP 7.0s → ≤ 1.5s)',
+    brief: 'Một trang tin tức hiện tại tải mất 7.0 giây trên mạng 4G với số liệu Chrome DevTools:\n- `app.js`: 2.4 MB (chưa nén, chứa cả thư viện vẽ biểu đồ & trình soạn thảo CMS của Admin)\n- 1 ảnh bìa bài báo (Hero): JPEG 1.8 MB (kích thước 3000×2000px), đang bị gắn `loading="lazy"` và thiếu `width`/`height`\n- 12 ảnh minh họa nằm bên dưới bài: tổng 4.0 MB định dạng PNG\n- API `GET /article/123`: 300 KB JSON chưa nén (trả kèm toàn bộ 500 bình luận cũ bằng 500 query lẻ).\nHãy viết kế hoạch tối ưu gồm 4 hạng mục cụ thể kèm ước tính dung lượng mới và tác động lên LCP, INP, CLS.',
     rubric: [
-      '25% Áp dụng Code Splitting (tách phần admin/biểu đồ) + bật Brotli cho `app.js`',
-      '25% Tối ưu ảnh Hero sang AVIF/WebP đúng cỡ (~800px), BỎ `loading="lazy"` và thêm `fetchpriority="high"`',
-      '25% Đổi 12 ảnh dưới sang WebP + bật `loading="lazy"` + `srcset`',
-      '25% Phân trang bình luận (chỉ tải 10 bình luận đầu) + nén Brotli cho JSON API',
+      '25% JavaScript: Áp dụng Code Splitting (tách CMS Admin & Chart) + Tree Shaking + Pre-compress Brotli level 11 cho `app.js`',
+      '25% Ảnh Hero (LCP & CLS): Resize về ~800px + AVIF/WebP + `srcset`, BỎ `loading="lazy"`, thêm `fetchpriority="high"`, `<link rel="preload">` và `width`/`height`',
+      '25% 12 ảnh dưới bài: Chuyển sang AVIF/WebP đúng kích thước (~35–40 KB/ảnh) + gắn `loading="lazy"` và `decoding="async"`',
+      '25% Backend API: Tách bình luận sang phân trang `GET /comments?limit=10`, sửa N+1 Query, bỏ field thừa và bật Brotli động level 4–5 kèm `Vary: Accept-Encoding`',
     ],
-    sampleSolution: `- **1) JavaScript:** Tách code admin & biểu đồ bằng Code Splitting (giảm còn ~400 KB gốc) + nén Brotli → còn **~95 KB**.\n- **2) Ảnh Hero (LCP):** Resize về 800px + đổi sang AVIF/WebP → còn **~45 KB**. **Xóa \`loading="lazy"\`**, thêm \`<link rel="preload">\` và \`fetchpriority="high"\`.\n- **3) 12 ảnh bên dưới:** Chuyển sang WebP đúng cỡ (~40 KB/ảnh) và gắn **\`loading="lazy"\`** → lúc tải ban đầu tốn **0 KB**.\n- **4) API bài viết:** Tách bình luận sang endpoint phân trang \`GET /comments?limit=10\`, nén Brotli → giảm từ 300 KB xuống **~8 KB**.\n- **Kết quả:** Tổng tải ban đầu giảm từ **8.5 MB → ~180 KB**, LCP trên 4G tụt từ 7s xuống còn **~1.2s**!`,
+    sampleSolution: '1) **JavaScript (`app.js`: 2.4 MB → ~90 KB):**\n- Tách toàn bộ code CMS Admin và thư viện biểu đồ ra chunk riêng bằng Route-based Code Splitting (`dynamic import`), loại bỏ thư viện thừa bằng Tree Shaking → JS gốc còn ~380 KB.\n- Pre-compress bằng Brotli level 11 lúc build (`brotli_static on`) → dung lượng tải xuống chỉ còn **~90 KB**, giảm mạnh thời gian parse trên Main Thread (cải thiện **INP**).\n\n2) **Ảnh bìa Hero (1.8 MB → ~45 KB, tối ưu LCP & CLS):**\n- Đưa qua Image CDN resize nhiều cỡ (`400w`, `800w`) ở định dạng AVIF (fallback WebP) → trên điện thoại chỉ còn **~35–45 KB**.\n- **Xóa ngay `loading="lazy"`**, bổ sung `fetchpriority="high"`, thêm `<link rel="preconnect">` tới Image CDN + `<link rel="preload" as="image">` trong `<head>`.\n- Khai báo rõ `width="800" height="533"` để khóa cứng khung hình (kéo **CLS về 0**).\n\n3) **12 ảnh minh họa dưới bài (4.0 MB → 0 KB lúc tải đầu):**\n- Đổi từ PNG sang AVIF/WebP đúng độ rộng cột bài viết (~35 KB/ảnh).\n- Gắn `loading="lazy" decoding="async"` kèm `width`/`height` → lúc mở trang ban đầu tốn **0 KB**, chỉ tải khi độc giả cuộn xuống gần tới ảnh.\n\n4) **API bài viết (`GET /article/123`: 300 KB → ~6 KB):**\n- Sửa N+1 Query bằng 1 câu truy vấn `JOIN`/`IN`, dùng Projection loại bỏ các trường nội bộ không hiển thị.\n- Tách 500 bình luận sang endpoint phân trang riêng `GET /article/123/comments?limit=10` (chỉ gọi khi khách cuộn tới khu vực bình luận).\n- Bật nén động **Brotli level 4** kèm `Vary: Accept-Encoding` → JSON thu gọn còn **~6 KB**.\n\n**Tổng kết kết quả dự kiến:** Dung lượng tải ban đầu giảm từ **8.5 MB → ~150 KB (-98%)**, chỉ số **LCP** trên mạng 4G tụt từ 7.0 giây xuống còn **~1.1–1.3 giây** (đạt chuẩn Xanh toàn diện)!',
   },
   viva: [
     {
       role: 'Tech Lead',
       question: 'Nếu đặt `<link rel="preconnect">` tới 10 domain khác nhau trong thẻ `<head>`, trang web có nhanh gấp 10 lần không?',
-      expectedPoints: 'NGƯỢC LẠI! Mở 10 kết nối TCP+TLS cùng lúc sẽ tranh giành băng thông và CPU ngay giây đầu tiên với chính các file CSS/JS cốt lõi, thậm chí các kết nối mở ra mà không dùng trong vài giây sẽ bị trình duyệt tự đóng lãng phí. Chỉ nên `preconnect` tới tối đa **2–4 domain thực sự thiết yếu** (như CDN ảnh/font và API chính).',
+      expectedPoints: 'NGƯỢC LẠI! Mở 10 kết nối DNS+TCP+TLS cùng lúc ngay giây đầu tiên sẽ tranh giành băng thông và CPU với chính file CSS, JS và ảnh Hero cốt lõi; hơn nữa trình duyệt tự đóng các kết nối không dùng sau vài giây gây lãng phí. Chỉ nên `preconnect` tối đa **2–4 domain thực sự thiết yếu** (như CDN ảnh/font và API chính).',
+    },
+    {
+      role: 'Security Lead',
+      question: 'Khi bạn triển khai dịch vụ nén HTTP (Brotli/Gzip) và hệ thống Image Resize tự động cho ảnh người dùng upload, cần đề phòng 2 rủi ro bảo mật nghiêm trọng nào?',
+      expectedPoints: '(1) **Decompression Bomb (Image/Zip Bomb) & SSRF ở Image Proxy**: Kẻ tấn công tải lên file PNG nhỏ nhưng giải nén ra kích thước 50.000×50.000px làm tràn RAM server resize, hoặc lợi dụng tham số `?url=...` để dò quét mạng nội bộ → phải giới hạn tối đa số pixel/dung lượng, strip EXIF (xóa GPS người dùng) và ký URL/allow-list domain nguồn. (2) **Tấn công BREACH** khi nén động HTML chứa đồng thời dữ liệu bí mật (CSRF token) và input phản xạ từ người dùng → tách bí mật hoặc dùng kỹ thuật mask CSRF token theo từng request.',
     },
     {
       role: 'SRE / Vận hành',
-      question: 'Tại sao nếu server trả về bản nén Brotli nhưng lại quên đặt header `Vary: Accept-Encoding`, hệ thống CDN có thể gây lỗi trắng trang cho một số người dùng?',
-      expectedPoints: 'Nếu thiếu `Vary: Accept-Encoding`, CDN cache bản đã nén Brotli của người dùng Chrome rồi lỡ phục vụ nguyên cục nhị phân Brotli đó cho một client cũ chỉ hỗ trợ Gzip/không nén → client không giải nén được và hiển thị toàn ký tự rác!',
+      question: 'Tại sao nếu server trả về bản nén Brotli nhưng lại quên đặt header `Vary: Accept-Encoding`, hệ thống CDN có thể gây lỗi trắng trang cho một bộ phận người dùng?',
+      expectedPoints: 'Nếu thiếu `Vary: Accept-Encoding`, CDN chỉ lấy URL làm khóa cache → nó lưu bản nhị phân đã nén Brotli từ request của Chrome rồi phục vụ nguyên bản nhị phân đó cho một client/bot cũ chỉ hiểu Gzip hoặc không nén → client không giải nén được và hiển thị ký tự rác hoặc trắng trang! Ngoài ra khi bật nén động phải theo dõi CPU Nginx để tránh đặt nhầm level 11 gây nghẽn toàn cụm.',
     },
   ],
 };

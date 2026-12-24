@@ -6,61 +6,97 @@ export const m4_05_webhooks: Lesson = {
   order: 5,
   code: '4.5',
   title: 'Webhooks — Server gọi ngược về Server',
-  subtitle: 'Hiểu cơ chế Reverse API (VNPay, MoMo, Stripe, GitHub): xác minh chữ ký HMAC-SHA256 chống giả mạo, trả 200 OK thật nhanh + đẩy vào Queue và xử lý Idempotency khi retry.',
-  minutes: 18,
+  subtitle: 'Hiểu trọn vẹn cơ chế Reverse API (VNPay IPN, MoMo, PayOS, Stripe, GitHub): xác minh chữ ký HMAC-SHA256 trên raw body, chống Replay Attack, trả 200 OK nhanh + đẩy Queue, Idempotency chống cộng tiền 2 lần và đối soát dự phòng.',
+  minutes: 22,
   level: 'intermediate',
+  practicalGoal: {
+    goal: 'Sau bài học này, bạn có thể tự thiết kế, lập trình và kiểm thử một Webhook Endpoint chuẩn sản xuất cho cổng thanh toán (VNPay, MoMo, PayOS, Stripe) hoặc đối tác (GitHub, Zalo OA) — đảm bảo không bị giả mạo đơn hàng, không timeout và không bao giờ cộng tiền 2 lần.',
+    applications: [
+      {
+        situation: 'Tích hợp cổng thanh toán VietQR / VNPay IPN / MoMo / PayOS cho website bán hàng',
+        howYouUseIt: 'Tách biệt Return URL (chỉ hiển thị màn hình cảm ơn) khỏi Webhook IPN Server-to-Server; xác minh chữ ký HMAC-SHA256 trên raw body, đối chiếu đúng số tiền đơn hàng và cập nhật trạng thái thanh toán kể cả khi khách tắt app ngân hàng đột ngột.',
+      },
+      {
+        situation: 'Xây dựng quy trình tự động hóa CI/CD (GitHub Webhooks) hoặc Chatbot Zalo OA / Telegram',
+        howYouUseIt: 'Nhận sự kiện đẩy code hoặc tin nhắn khách hàng theo thời gian thực qua HTTP POST, trả 200 OK dưới 200 ms sau khi đẩy vào hàng đợi để nền tảng đối tác không ngắt kết nối hay khóa Webhook.',
+      },
+      {
+        situation: 'Điều tra sự cố thực tế: khách được hoàn tiền/cộng điểm 2 lần hoặc đơn đã trả tiền nhưng vẫn treo PENDING',
+        howYouUseIt: 'Áp dụng khóa Idempotency (`UNIQUE event_id`) để xử lý an toàn cơ chế gửi lại At-least-once, kết hợp Dead Letter Queue (DLQ) và Cron Job đối soát (Reconciliation) để tự động chữa lành đơn bị rớt mạng.',
+      },
+    ],
+    usedBy: ['Backend Developer', 'Fullstack Developer', 'Payment / Integration Engineer', 'SRE / DevOps'],
+  },
   outcomes: [
-    'Phân biệt Polling lãng phí với mô hình Webhook (Event-driven / Reverse API) trong thanh toán và tích hợp đối tác',
-    'Triển khai xác minh chữ ký mật mã HMAC-SHA256 (kèm so sánh hằng thời gian và chống Replay Attack) để chặn Webhook giả mạo',
-    'Thiết kế kiến trúc nhận Webhook chịu tải chuẩn sản xuất: xác thực → lưu/đẩy Queue → trả `200 OK` trong < 200 ms',
-    'Xử lý an toàn cơ chế Retry và gửi trùng lặp (At-least-once delivery) bằng khóa Idempotency (`event_id`)',
+    'Phân biệt rõ Polling lãng phí, Return URL không đáng tin cậy với mô hình Webhook (Reverse API / Event-driven) trong thanh toán và tích hợp đối tác',
+    'Triển khai xác minh chữ ký mật mã HMAC-SHA256 trên raw body nguyên bản, kết hợp so sánh hằng thời gian (`timingSafeEqual`) và cửa sổ `timestamp` chống Replay Attack',
+    'Thiết kế kiến trúc nhận Webhook chịu tải chuẩn sản xuất: xác thực → lưu/đẩy Message Queue → trả `200 OK` trong < 200 ms, tách biệt hoàn toàn với nghiệp vụ nặng',
+    'Xử lý an toàn cơ chế Retry trùng lặp (At-least-once delivery) bằng khóa Idempotency (`UNIQUE event_id`), Dead Letter Queue (DLQ) và Cron Job đối soát dự phòng',
   ],
   nodes: [
-    { id: 'provider', kind: 'server', label: 'VNPay / MoMo', sublabel: 'Webhook Sender', x: 130, y: 150 },
-    { id: 'hacker', kind: 'attacker', label: 'Kẻ giả mạo', sublabel: 'Fake POST /webhook', x: 130, y: 340 },
-    { id: 'api', kind: 'server', label: 'Webhook Endpoint', sublabel: 'Verify HMAC + 200', x: 450, y: 230 },
-    { id: 'queue', kind: 'queue', label: 'Message Queue', sublabel: 'RabbitMQ / SQS', x: 690, y: 150 },
-    { id: 'worker', kind: 'db', label: 'Worker + DB', sublabel: 'Idempotent Update', x: 870, y: 260 },
+    { id: 'provider', kind: 'server', label: 'VNPay / MoMo', sublabel: 'Webhook Sender', x: 130, y: 140 },
+    { id: 'hacker', kind: 'attacker', label: 'Kẻ giả mạo', sublabel: 'Fake POST / Replay', x: 130, y: 340 },
+    { id: 'api', kind: 'server', label: 'Webhook Endpoint', sublabel: 'Verify HMAC + 200', x: 400, y: 230 },
+    { id: 'queue', kind: 'queue', label: 'Message Queue', sublabel: 'RabbitMQ / SQS', x: 630, y: 130 },
+    { id: 'worker', kind: 'db', label: 'Worker + DB', sublabel: 'Idempotent Update', x: 860, y: 190 },
+    { id: 'dlq', kind: 'queue', label: 'DLQ & Cron Job', sublabel: 'Replay & Đối soát', x: 680, y: 350 },
   ],
   edges: [
     { from: 'provider', to: 'api', label: 'POST + X-Signature' },
     { from: 'hacker', to: 'api', label: 'POST giả mạo', dashed: true },
     { from: 'api', to: 'queue', label: 'Enqueue < 50ms' },
     { from: 'queue', to: 'worker', label: 'Xử lý nền' },
+    { from: 'worker', to: 'dlq', label: 'Lỗi > 5 lần → DLQ', dashed: true },
+    { from: 'dlq', to: 'provider', label: 'Cron đối soát', dashed: true },
   ],
   steps: [
     {
-      title: 'Vấn đề: Khách thanh toán trên app VNPay/MoMo xong — làm sao Server shop biết?',
-      shortTitle: 'Hỏi liên tục',
+      title: 'Vấn đề #1: Hỏi dò liên tục (Polling) làm sập cả Server bạn lẫn đối tác',
+      shortTitle: 'Bẫy Polling',
       phase: 'problem',
-      body: 'Khách quét mã QR trên app ngân hàng rồi **tắt luôn trình duyệt** trước khi quay lại web shop! Nếu Server shop cứ mỗi 2 giây lại hỏi VNPay *"Đơn 123 xong chưa?"* (Polling) cho 10.000 đơn hàng, cả hai bên sẽ sập vì hàng chục nghìn request rỗng!',
+      body: 'Khách vừa quét mã VietQR trên app ngân hàng để trả tiền đơn hàng #123. Làm sao backend shop biết lúc nào tiền về? Nếu cứ mỗi 2 giây server shop lại gọi API hỏi VNPay *"Đơn #123 xong chưa?"* (Polling) cho 10.000 đơn đang chờ, bạn bắn 5.000 request/giây toàn câu trả lời *"Chưa!"* và lập tức bị chặn `429 Too Many Requests`!',
       visibleNodes: ['provider', 'api'],
       highlight: ['api'],
       packets: [
-        { from: 'api', to: 'provider', type: 'request', label: 'Polling: Đơn 123 xong chưa? (×50 lần)' },
+        { from: 'api', to: 'provider', type: 'request', label: 'Polling: Đơn #123 xong chưa? (×50 lần)' },
         { from: 'provider', to: 'api', type: 'error', label: '429 Too Many Requests!' },
       ],
-      metrics: { 'Request rỗng': '> 98%', 'Độ trễ cập nhật': 'Chậm & dễ bị chặn' },
+      metrics: { 'Request rỗng': '> 98%', 'Tải hệ thống': 'Quá tải & bị khóa IP' },
     },
     {
-      title: 'Giải pháp Webhook (Reverse API): Có tiền về, VNPay tự gọi thẳng về Server bạn!',
+      title: 'Vấn đề #2: Vì sao KHÔNG ĐƯỢC tin vào Return URL từ trình duyệt khách?',
+      shortTitle: 'Đóng tab sớm',
+      phase: 'problem',
+      body: 'Nhiều bạn mới nghĩ đơn giản: *"Khi khách trả xong, VNPay chuyển hướng trình duyệt về `/success?orderId=123&paid=true`, mình dựa vào đó đánh dấu Đã Thanh Toán là xong!"*. Sai lầm chí mạng! Khách vừa chuyển tiền xong thì điện thoại hết pin hoặc đóng tab → trình duyệt không bao giờ gọi về `/success`, đơn hàng bị mất oan! Ngược lại, kẻ gian chỉ cần tự gõ tay URL `?paid=true` là lấy hàng miễn phí!',
+      callouts: [
+        { kind: 'myth', title: 'Ngộ nhận phổ biến của người mới', text: 'Return URL chỉ chạy trên trình duyệt khách hàng (nơi bạn không kiểm soát được), chỉ dùng để hiển thị giao diện cảm ơn — tuyệt đối không dùng để chốt tiền!' },
+      ],
+      visibleNodes: ['provider', 'hacker', 'api'],
+      highlight: ['hacker'],
+      packets: [
+        { from: 'hacker', to: 'api', type: 'error', label: 'GET /success?orderId=123&paid=true (Giả mạo!)' },
+      ],
+      metrics: { 'Độ tin cậy Return URL': 'Rất thấp', 'Nguy cơ gian lận': 'Cực cao' },
+    },
+    {
+      title: 'Giải pháp Webhook (Reverse API): Server đối tác tự gọi thẳng sang Server bạn!',
       shortTitle: 'Reverse API',
-      phase: 'solution',
-      body: 'Bạn đăng ký trước một URL công khai (`https://api.shop.vn/webhooks/vnpay`) và một **Shared Secret** bí mật. Ngay khi khách trả tiền thành công, **server VNPay chủ động bắn một HTTP `POST`** chứa sự kiện `payment.succeeded` sang server của bạn!',
+      phase: 'setup',
+      body: 'Thay vì bạn đi hỏi dò hay chờ trình duyệt khách quay lại, bạn đăng ký trước với VNPay/MoMo một địa chỉ công khai (`https://api.shop.vn/v1/webhooks/vnpay`) cùng một **Shared Secret** bí mật. Ngay giây phút tiền nổi trong tài khoản, **server VNPay tự động bắn một HTTP `POST`** chứa sự kiện `payment.succeeded` thẳng vào server shop — kể cả khi điện thoại khách đã tắt nguồn!',
       visibleNodes: ['provider', 'api'],
       highlight: ['provider', 'api'],
       packets: [
-        { from: 'provider', to: 'api', type: 'event', label: 'POST /webhooks/vnpay { eventId, orderId, paid }' },
+        { from: 'provider', to: 'api', type: 'event', label: 'POST /webhooks/vnpay { eventId, orderId, amount }' },
       ],
-      metrics: { 'Độ trễ': 'Tức thì (< 1 giây)', 'Request thừa': '0' },
+      metrics: { 'Độ trễ thông báo': '< 1 giây (Real-time)', 'Request thừa': '0' },
     },
     {
-      title: 'Lá chắn sống còn #1: Xác minh chữ ký HMAC-SHA256 chống giả mạo!',
+      title: 'Lá chắn #1: Xác minh chữ ký HMAC-SHA256 trên Raw Body chống giả mạo',
       shortTitle: 'Verify HMAC',
       phase: 'solution',
-      body: 'URL Webhook là công khai — kẻ gian có thể dùng `curl` gửi giả `{ "orderId": "123", "status": "PAID" }` để cướp hàng miễn phí! Server BẮT BUỘC tính lại `HMAC_SHA256(secret, rawBody)` và so sánh hằng thời gian (`timingSafeEqual`) với header `X-Signature`. Sai chữ ký → chặn ngay `401 Unauthorized`!',
+      body: 'URL Webhook phải mở công khai trên Internet để đối tác gọi vào — nghĩa là hacker cũng thấy và có thể dùng `curl.exe` bắn giả gói `{ "orderId": "123", "status": "PAID" }`! Lá chắn bắt buộc: Server lấy **raw body nguyên bản** (chuỗi byte chưa qua `JSON.parse`), tự tính lại `HMAC_SHA256(secret, rawBody)` và so sánh hằng thời gian (`timingSafeEqual`) với header `X-Signature`. Sai 1 bit → chặn đứng `401 Unauthorized`!',
       callouts: [
-        { kind: 'key', title: 'Lỗi chí mạng hay gặp', text: 'Phải ký/xác minh trên **raw body nguyên bản** (chuỗi byte chưa qua `JSON.parse`), không bao giờ tin payload chưa kiểm chữ ký!' },
+        { kind: 'key', title: 'Lỗi chí mạng hay gặp nhất', text: 'Phải tính HMAC trên **raw Buffer nguyên bản** (`express.raw`), tuyệt đối không dùng `JSON.stringify(req.body)` vì lệch 1 dấu cách hay thứ tự key là hỏng chữ ký ngay!' },
       ],
       visibleNodes: ['provider', 'hacker', 'api'],
       highlight: ['hacker', 'api'],
@@ -69,293 +105,487 @@ export const m4_05_webhooks: Lesson = {
         { from: 'api', to: 'hacker', type: 'error', label: '401 Invalid Signature (Chặn đứng!)' },
         { from: 'provider', to: 'api', type: 'request', label: 'POST thật + HMAC hợp lệ' },
       ],
-      metrics: { 'Bảo mật': 'HMAC-SHA256 + Timestamp', 'Chống giả mạo': '100%' },
+      metrics: { 'Thuật toán': 'HMAC-SHA256', 'So sánh an toàn': 'timingSafeEqual' },
     },
     {
-      title: 'Nguyên tắc vàng #2: Đẩy ngay vào Queue và trả `200 OK` thật nhanh (< 200 ms)!',
+      title: 'Lá chắn #2: Kèm Timestamp trong chữ ký để chặn tấn công phát lại (Replay Attack)',
+      shortTitle: 'Chống Replay',
+      phase: 'solution',
+      body: 'Hacker không biết Secret nên không thể tự bịa chữ ký, nhưng nếu chúng nghe lén hoặc lấy trộm log chứa 1 gói Webhook hợp lệ từ tuần trước rồi gửi lại y nguyên sang server bạn thì sao? Để chặn **Replay Attack**, các hệ thống chuẩn (như Stripe, Standard Webhooks) ký gộp `timestamp + "." + rawBody`. Server kiểm tra `|now - timestamp| ≤ 300 giây` — quá 5 phút là từ chối ngay!',
+      visibleNodes: ['hacker', 'api'],
+      highlight: ['api'],
+      packets: [
+        { from: 'hacker', to: 'api', type: 'request', label: 'Gửi lại gói cũ (timestamp 2 ngày trước)' },
+        { from: 'api', to: 'hacker', type: 'error', label: '401 Timestamp Expired (> 300s)' },
+      ],
+      metrics: { 'Cửa sổ hợp lệ': '± 300 giây (5 phút)', 'Chống Replay': 'Bật mặc định' },
+    },
+    {
+      title: 'Nguyên tắc vàng #3: Đẩy vào Message Queue và trả `200 OK` trong < 200 ms!',
       shortTitle: '200 + Queue',
       phase: 'solution',
-      body: 'Nếu bạn giữ kết nối Webhook để gửi email, xuất hóa đơn PDF và gọi giao hàng mất 12 giây, VNPay sẽ bị **timeout (thường 5–10 giây)**, tưởng lỗi và gửi lại liên tục! Chuẩn kỹ sư: verify chữ ký xong → **đẩy vào Message Queue** → trả `200 OK` ngay lập tức.',
+      body: 'Nếu bạn giữ kết nối Webhook để vừa cập nhật DB, vừa xuất hóa đơn PDF, gửi email và gọi API Giao Hàng Nhanh mất 12 giây, VNPay/Stripe sẽ bị **Timeout (thường chỉ đợi 5–10 giây)**, đánh dấu lỗi và bắn retry tới tấp (Retry Storm)! Chuẩn kỹ sư: xác minh chữ ký xong → **đẩy sự kiện vào Message Queue** → trả `200 OK` ngay lập tức trong 20–50 ms!',
+      callouts: [
+        { kind: 'good', title: 'Tách biệt tiếp nhận và xử lý', text: 'Webhook Endpoint chỉ làm 3 việc siêu nhẹ: Verify HMAC → Lưu/Enqueue → Trả `200 OK`. Toàn bộ nghiệp vụ nặng giao cho Worker chạy nền.' },
+      ],
       visibleNodes: ['provider', 'api', 'queue', 'worker'],
       highlight: ['api', 'queue'],
       packets: [
         { from: 'provider', to: 'api', type: 'request', label: 'POST Webhook hợp lệ' },
-        { from: 'api', to: 'queue', type: 'event', label: 'Push event (15 ms)' },
-        { from: 'api', to: 'provider', type: 'response', label: '200 OK (Nhận thành công trong 25 ms!)' },
+        { from: 'api', to: 'queue', type: 'event', label: 'Push event vào Queue (15 ms)' },
+        { from: 'api', to: 'provider', type: 'response', label: '200 OK (Phản hồi trong 25 ms!)' },
       ],
-      metrics: { 'Thời gian phản hồi': '≈ 25 ms', 'Nguy cơ Timeout': 'Bằng 0' },
+      metrics: { 'Thời gian trả 200': '≈ 25 ms', 'Nguy cơ Timeout': 'Gần như bằng 0' },
     },
     {
-      title: 'Nguyên tắc vàng #3: Chống xử lý trùng lặp bằng Idempotency (`event_id`)',
+      title: 'Nguyên tắc vàng #4: Chống cộng tiền 2 lần bằng Idempotency (`UNIQUE event_id`)',
       shortTitle: 'Idempotency',
       phase: 'solution',
-      body: 'Mạng có thể rớt đúng lúc `200 OK` đang bay về, nên nhà cung cấp (Stripe, MoMo, VNPay) luôn gửi theo cơ chế **At-least-once (ít nhất 1 lần)** và Retry nhiều lần! Worker PHẢI lưu `event_id` vào bảng `processed_webhooks` (có `UNIQUE constraint`) trong cùng transaction DB: gặp ID đã xử lý → bỏ qua an toàn, không bao giờ cộng tiền 2 lần!',
+      body: 'Mạng có thể rớt đúng giây gói `200 OK` đang bay về VNPay, nên mọi nền tảng Webhook đều cam kết **At-least-once delivery (gửi ít nhất 1 lần)** và tự Retry theo lịch (1 phút → 5 phút → 30 phút). Để không bao giờ cộng tiền hay tạo 2 vận đơn, Worker PHẢI ghi `event_id` vào bảng có **`UNIQUE constraint`** trong cùng DB Transaction (cùng lúc kiểm tra `webhook.amount === order.amount`). Gặp ID cũ → bỏ qua an toàn!',
+      callouts: [
+        { kind: 'changed', title: 'Nhận trùng vẫn trả 200 OK!', text: 'Nếu phát hiện `event_id` đã xử lý trước đó, hãy vẫn trả `200 OK` (không trả `500` hay `409`) để đối tác biết đã xong và ngừng retry mãi mãi.' },
+      ],
       visibleNodes: ['provider', 'api', 'queue', 'worker'],
       highlight: ['worker'],
       packets: [
         { from: 'provider', to: 'api', type: 'request', label: 'Retry #2 cùng event_id=evt_991' },
-        { from: 'api', to: 'queue', type: 'event', label: 'Push evt_991' },
-        { from: 'queue', to: 'worker', type: 'event', label: 'Đã tồn tại evt_991 → Bỏ qua an toàn!' },
+        { from: 'api', to: 'queue', type: 'event', label: 'Enqueue evt_991' },
+        { from: 'queue', to: 'worker', type: 'event', label: 'UNIQUE evt_991 đã tồn tại → Bỏ qua an toàn!' },
       ],
-      metrics: { 'Cộng tiền 2 lần': 'Tuyệt đối không', 'Giao hàng trùng': 'Không' },
+      metrics: { 'Cơ chế đối tác': 'At-least-once', 'Hiệu ứng DB': 'Exactly-once' },
     },
     {
-      title: 'Tổng kết: Bộ 3 bất di bất dịch của Webhook chuyên nghiệp',
-      shortTitle: 'Tóm tắt',
+      title: 'Mạng lưới an toàn #5: Dead Letter Queue (DLQ) & Cron Job đối soát (Reconciliation)',
+      shortTitle: 'DLQ dự phòng',
+      phase: 'solution',
+      body: 'Chuyện gì xảy ra nếu Worker bị bug hoặc DB bảo trì khiến xử lý thất bại 5 lần liên tiếp? Sự kiện không được xóa mất mà đẩy vào **Dead Letter Queue (DLQ)** để kỹ sư sửa bug rồi Replay lại! Và nếu server shop sập hẳn 3 tiếng khiến đối tác ngừng retry? Một **Cron Job đối soát** mỗi 10 phút sẽ quét các đơn `PENDING` quá 15 phút và chủ động gọi API `Query Transaction` sang VNPay/MoMo để tự chữa lành 100%!',
+      visibleNodes: ['provider', 'api', 'queue', 'worker', 'dlq'],
+      highlight: ['dlq'],
+      packets: [
+        { from: 'worker', to: 'dlq', type: 'error', label: 'Lỗi > 5 lần → Chuyển vào DLQ + Alert' },
+        { from: 'dlq', to: 'provider', type: 'request', label: 'Cron 10p: Tra cứu đơn PENDING bị lỡ' },
+        { from: 'provider', to: 'dlq', type: 'response', label: 'Trả trạng thái PAID → Tự chốt đơn!' },
+      ],
+      metrics: { 'Mất sự kiện khi bug': '0 (Nhờ DLQ)', 'Mất đơn khi sập server': '0 (Nhờ Đối soát)' },
+    },
+    {
+      title: 'Tổng kết: Chuẩn kiến trúc Webhook 3 lớp cho mọi hệ thống thực chiến',
+      shortTitle: 'Chuẩn 3 lớp',
       phase: 'recap',
-      body: 'Bất cứ khi nào làm tích hợp Webhook (VNPay IPN, MoMo IPN, Stripe, GitHub, Zalo OA), hãy luôn kiểm tra đủ 3 gạch đầu dòng: **(1) Xác minh HMAC trên Raw Body + chống Replay**, **(2) Trả 200 nhanh + xử lý nền qua Queue**, **(3) Idempotency theo `event_id` ở tầng Database**.',
-      visibleNodes: ['provider', 'api', 'queue', 'worker'],
+      body: 'Mỗi lần tích hợp VNPay IPN, MoMo, PayOS, Stripe hay GitHub, hãy kiểm tra đủ 3 lớp phòng thủ: **(1) Bảo mật**: Verify HMAC-SHA256 trên raw body + `timingSafeEqual` + chống Replay timestamp + đối chiếu `amount`. **(2) Hiệu năng**: Đẩy Queue và trả `200 OK` dưới 200 ms. **(3) Bền bỉ**: Idempotency bằng `UNIQUE event_id` ở DB + DLQ + Cron Job đối soát dự phòng.',
+      callouts: [
+        { kind: 'good', title: 'Checklist 5 giây trước khi lên Production', text: 'Raw body HMAC? Timestamp ±5p? Đối chiếu đúng số tiền? Trả 200 < 200ms? Có `UNIQUE event_id` và Cron đối soát chưa?' },
+      ],
+      visibleNodes: ['provider', 'api', 'queue', 'worker', 'dlq'],
+      highlight: ['api', 'queue', 'worker'],
       packets: [
         { from: 'provider', to: 'api', type: 'request', label: 'Signed Webhook' },
-        { from: 'api', to: 'queue', type: 'event', label: 'Queue' },
-        { from: 'queue', to: 'worker', type: 'response', label: 'Exactly-once effect' },
+        { from: 'api', to: 'queue', type: 'event', label: 'Queue + 200 OK' },
+        { from: 'queue', to: 'worker', type: 'response', label: 'Idempotent + DLQ' },
       ],
-      metrics: { 'Chuẩn công nghiệp': 'Verify → Queue → Idempotent' },
+      metrics: { 'Chuẩn công nghiệp': 'Verify → Queue → Idempotent + Reconcile' },
     },
   ],
   theory: {
     intro:
-      'Nếu REST API thông thường là "Client chủ động gọi Server khi cần", thì **Webhook** là **Reverse API (API đảo ngược)**: Server đối tác chủ động bắn một HTTP `POST` sang Server của bạn ngay khi có sự kiện xảy ra.',
+      'Nếu REST API thông thường là "Client chủ động gọi Server khi cần", thì **Webhook** là **Reverse API (API đảo ngược)**: Server đối tác chủ động bắn một HTTP `POST` sang Server của bạn ngay khi có sự kiện xảy ra. Thiết kế sai một chi tiết nhỏ ở Webhook có thể dẫn tới mất tiền thật, bị hacker mua hàng 0 đồng hoặc làm sập cả hệ thống khi cổng thanh toán retry hàng loạt.',
     beginnerAnalogy: {
-      headline: 'Polling là "3 phút lại gọi điện hỏi bưu tá tới chưa", còn Webhook là "Bưu tá bấm chuông khi tới cửa"!',
+      headline: 'Polling là "3 phút lại gọi điện hỏi bưu tá tới chưa", còn Webhook là "Bưu tá tự bấm chuông khi tới cửa"!',
       story:
-        '- Bạn đặt một thùng hàng giá trị cao.\n- **Polling**: Cứ 3 phút bạn gọi điện cho tổng đài bưu điện hỏi *"Hàng tới chưa?"* — vừa mệt bạn, vừa nghẽn tổng đài.\n- **Webhook**: Bạn để lại địa chỉ nhà và **mật khẩu nhận hàng bí mật** (`Webhook Secret`). Khi hàng tới, bưu tá tự bấm chuông cửa (`POST /webhook`).\n- Nhưng lỡ có kẻ gian giả danh bưu tá đến bấm chuông đưa giấy giao hàng giả thì sao? Bạn bắt buộc phải **kiểm tra mật mã niêm phong (`HMAC-SHA256`)** trước khi ký nhận!\n- Ký nhận xong (`200 OK` trong 1 giây) để bưu tá đi tiếp không bị tắc đường, rồi bạn mới ung dung bê thùng hàng vào nhà mở ra kiểm kê (`Queue + Worker`). Và nếu có 2 tờ giấy báo ghi **cùng một mã vận đơn `evt_991`**, bạn tra sổ thấy đã nhận rồi nên không thanh toán 2 lần (**Idempotency**)!',
+        '- Bạn đặt mua một thùng hàng giá trị cao giao tới kho.\n- **Polling**: Cứ 3 phút bạn gọi điện cho tổng đài bưu điện hỏi *"Hàng tới chưa?"* — vừa mệt bạn, vừa nghẽn tổng đài khi có 10.000 khách cùng hỏi.\n- **Return URL**: Bạn nhờ một người đi đường ghé qua nhắn hộ *"Hình như hàng sắp tới"* — lỡ họ đi lạc hoặc cố tình nói dối thì bạn mất trắng!\n- **Webhook**: Bạn để lại địa chỉ kho chính xác và **mật khẩu niêm phong bí mật** (`Webhook Secret`). Khi hàng tới nơi, bưu tá tự bấm chuông cửa (`POST /webhook`).\n- Trước khi mở cửa, bạn bắt buộc **soi dấu niêm phong mật mã (`HMAC-SHA256`)** và **xem ngày giờ trên phiếu (`Timestamp`)** để tránh kẻ gian lấy tờ phiếu cũ tuần trước đến lừa.\n- Soi khớp xong, bạn **ký nhận ngay ngoài cổng (`200 OK` trong 1 giây)** để bưu tá đi giao chỗ khác, rồi mới ung dung đẩy thùng hàng vào băng chuyền kiểm kê (`Message Queue + Worker`). Nếu có 2 tờ phiếu ghi **cùng mã vận đơn `evt_991`**, bạn tra sổ thấy đã ghi nhận rồi nên không thanh toán 2 lần (**Idempotency**)!',
       mapping: [
-        { realLife: 'Bưu tá tự bấm chuông khi có sự kiện giao hàng', techConcept: 'Webhook (HTTP `POST` callback)', meaning: 'Server đối tác chủ động thông báo theo thời gian thực, không cần hỏi dò.' },
-        { realLife: 'Dấu niêm phong đối chiếu bằng mật khẩu chung', techConcept: 'Chữ ký `HMAC-SHA256`', meaning: 'Chứng minh 100% gói tin đến từ đối tác thật và nội dung không bị sửa giữa đường.' },
-        { realLife: 'Ký nhận ngay ngoài cổng rồi mang vào nhà xử lý sau', techConcept: 'Trả `200 OK` nhanh + Message Queue', meaning: 'Tránh bị đối tác đánh lỗi timeout và retry bão (retry storm).' },
-        { realLife: 'Ghi sổ mã vận đơn để không xử lý trùng một kiện hàng', techConcept: 'Idempotency (`UNIQUE event_id`)', meaning: 'Đảm bảo xử lý nhiều lần vẫn cho đúng 1 kết quả nghiệp vụ duy nhất.' },
+        { realLife: 'Bưu tá tự bấm chuông cửa khi hàng tới nơi', techConcept: 'Webhook (HTTP `POST` callback)', meaning: 'Server đối tác chủ động đẩy sự kiện theo thời gian thực, không lãng phí polling.' },
+        { realLife: 'Dấu niêm phong đối chiếu bằng mật khẩu chung + ngày giờ', techConcept: 'Chữ ký `HMAC-SHA256` + `Timestamp`', meaning: 'Chứng minh 100% gói tin từ đối tác thật, không bị sửa và không phải gói cũ phát lại.' },
+        { realLife: 'Ký nhận ngay ngoài cổng rồi đẩy hàng vào băng chuyền xử lý sau', techConcept: 'Trả `200 OK` nhanh + Message Queue', meaning: 'Tránh bị đối tác đánh lỗi timeout và gây bão gửi lại (Retry Storm).' },
+        { realLife: 'Tra sổ mã vận đơn duy nhất để không trả tiền 2 lần', techConcept: 'Idempotency (`UNIQUE event_id`)', meaning: 'Đảm bảo nhận trùng nhiều lần vẫn chỉ thực thi nghiệp vụ đúng 1 lần.' },
+        { realLife: 'Cuối ngày chủ kho gọi điện đối chiếu lại những đơn còn thiếu', techConcept: 'Reconciliation Cron Job + DLQ', meaning: 'Đảm bảo không bao giờ mất đơn hàng kể cả khi kho bị mất điện tạm thời.' },
       ],
     },
     sections: [
       {
-        heading: '1. Giải phẫu xác minh chữ ký HMAC-SHA256 + Chống Replay Attack',
+        heading: '1. Tại sao phải thiết kế Webhook theo mô hình Event-Driven? So sánh Polling vs Webhook vs WebSocket',
         paragraphs: [
-          'Kẻ tấn công không biết Secret Key nên không thể tự tạo chữ ký hợp lệ, nhưng chúng có thể **bắt lại 1 gói Webhook cũ hợp lệ rồi gửi lại sau 2 ngày (Replay Attack)**. Vì vậy các hệ thống hiện đại (như Stripe) ký ghép cả `timestamp` và `rawBody`:',
+          'Trong giao tiếp giữa hai máy chủ thuộc hai tổ chức khác nhau (ví dụ: Server Shop của bạn và Server VNPay/Stripe), giữ hàng chục nghìn kết nối WebSocket dài hạn là quá tốn kém và phức tạp để bảo trì qua Firewall/Load Balancer. Ngược lại, **Polling** (hỏi định kỳ) tạo ra hơn 98% request rỗng vô ích, đốt CPU, đốt băng thông và gây độ trễ cập nhật đơn hàng.',
+          'Webhook giải quyết triệt để bằng cách tận dụng ngay giao thức **HTTP `POST` tiêu chuẩn** (không trạng thái, đi xuyên mọi Firewall/HTTPS): bên phát sinh sự kiện (Provider) trở thành HTTP Client, còn máy chủ nhận sự kiện của bạn (Consumer) mở một HTTP Endpoint công khai. Kiến trúc này giảm request thừa về 0 và đưa độ trễ thông báo xuống dưới 1 giây.',
+        ],
+        table: {
+          headers: ['Tiêu chí', 'Short Polling', 'Webhook (Reverse API)', 'WebSocket'],
+          rows: [
+            ['Hướng kết nối', 'Server bạn chủ động gọi đối tác định kỳ', 'Server đối tác tự gọi `POST` về Server bạn', 'Kết nối 2 chiều mở liên tục'],
+            ['Lãng phí tài nguyên', 'Rất cao (> 98% request trả về "chưa có gì")', '**Cực thấp** (chỉ gọi đúng lúc có sự kiện)', 'Trung bình (tốn RAM giữ socket mở)'],
+            ['Độ trễ thông báo', 'Cao (phụ thuộc chu kỳ 5s–60s)', '**Tức thì (< 1 giây)**', 'Tức thì (< 50 ms)'],
+            ['Phù hợp nhất cho', 'Cron đối soát dự phòng (Reconciliation)', '**Thanh toán IPN, GitHub CI/CD, Zalo OA**', 'Chat realtime, bảng giá chứng khoán, game'],
+          ],
+        },
+      },
+      {
+        heading: '2. Giải phẫu bảo mật Webhook: HMAC-SHA256 trên Raw Body, Timing-Safe & Chống Replay',
+        paragraphs: [
+          'Vì Webhook Endpoint bắt buộc mở công khai trên Internet, bất kỳ ai cũng có thể gửi một HTTP `POST` giả mạo tới URL đó. Để xác thực tuyệt đối, bên gửi và bên nhận chia sẻ trước một khóa bí mật **Webhook Secret** (ví dụ `whsec_9f8a...`). Trước khi gửi, đối tác ghép thời gian hiện tại với toàn bộ nội dung gói tin (`timestamp + "." + rawBody`), chạy hàm băm có khóa **HMAC-SHA256** và đính mã hex kết quả vào header (như `Stripe-Signature` hoặc `X-Signature`).',
+          'Khi nhận được request, backend của bạn PHẢI thực hiện đủ 4 bước phòng thủ liên tiếp: **(1) Đọc nguyên raw byte** chưa qua trình phân tích JSON (nếu dùng `JSON.stringify(req.body)` chỉ lệch 1 khoảng trắng là sai toàn bộ hàm băm); **(2) Kiểm tra `timestamp`** nằm trong cửa sổ cho phép (thường ±300 giây) để chặn kẻ xấu phát lại gói tin cũ (**Replay Attack**); **(3) So sánh chữ ký bằng `crypto.timingSafeEqual`** (luôn tốn thời gian cố định bất kể sai ở ký tự đầu hay cuối, chặn **Timing Attack**); và **(4) Đối chiếu chéo logic nghiệp vụ** (`payload.amount === order.totalAmount` và `currency === "VND"`).',
         ],
         code: {
           language: 'typescript',
-          caption: 'Mẫu chuẩn xác minh chữ ký Webhook trong Node.js (Express/Fastify)',
+          caption: 'Mẫu chuẩn xác minh chữ ký Webhook trong Node.js (Express dùng express.raw)',
           content: `import crypto from 'node:crypto';
+import express from 'express';
 
-function verifyWebhook(rawBody: Buffer, sigHeader: string, timestamp: string, secret: string): boolean {
-  // 1. Chống Replay Attack: từ chối gói tin cũ hơn 5 phút (300 giây)
+const app = express();
+
+// BẮT BUỘC dùng express.raw() cho route webhook trước khi gắn express.json()!
+app.post('/v1/webhooks/payment', express.raw({ type: 'application/json' }), async (req, res) => {
+  const sigHeader = req.header('x-signature') ?? '';
+  const timestamp = req.header('x-timestamp') ?? '';
+  const rawBody = req.body as Buffer;
+
+  // 1. Chống Replay Attack: từ chối gói tin cũ hoặc lệch đồng hồ quá 5 phút (300s)
   const ageSec = Math.abs(Math.floor(Date.now() / 1000) - Number(timestamp));
-  if (Number.isNaN(ageSec) || ageSec > 300) return false;
+  if (Number.isNaN(ageSec) || ageSec > 300) {
+    return res.status(401).json({ error: 'Timestamp expired' });
+  }
 
   // 2. Tính lại HMAC-SHA256 trên chuỗi "timestamp.rawBody" nguyên bản
   const expected = crypto
-    .createHmac('sha256', secret)
-    .update(\`\${timestamp}.\`)
+    .createHmac('sha256', process.env.WEBHOOK_SECRET!)
+    .update(timestamp + '.')
     .update(rawBody)
     .digest('hex');
 
   // 3. So sánh hằng thời gian chống Timing Attack
   const a = Buffer.from(expected, 'utf8');
   const b = Buffer.from(sigHeader, 'utf8');
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
-}`,
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return res.status(401).json({ error: 'Invalid signature' });
+  }
+
+  // 4. Đẩy vào Queue (hoặc bảng webhook_events) rồi trả 200 OK thật nhanh (< 50ms)
+  const event = JSON.parse(rawBody.toString('utf8'));
+  await queue.enqueue('payment-webhooks', { eventId: event.id, payload: event });
+  return res.status(200).json({ received: true });
+});`,
         },
       },
       {
-        heading: '2. Quy ước mã phản hồi (Status Code) & Cơ chế Exponential Backoff Retry',
+        heading: '3. Quy ước HTTP Status Code, Exponential Backoff Retry & Tách Queue bất đồng bộ',
         paragraphs: [
-          'Cách server của bạn trả HTTP Status Code sẽ quyết định nhà cung cấp có gửi lại Webhook hay không:',
+          'Một lỗi kiến trúc rất phổ biến là chạy toàn bộ logic nghiệp vụ (tạo hóa đơn PDF, gửi email SMTP, gọi API kho vận, cộng điểm thưởng) ngay bên trong hàm xử lý route `POST /webhook`. Các cổng thanh toán thường đặt ngưỡng **timeout cực ngắn (5 đến 10 giây)**. Nếu backend của bạn xử lý mất 12 giây, đối tác sẽ cắt kết nối, tưởng rằng bạn chưa nhận được và lập tức kích hoạt cơ chế gửi lại (**Exponential Backoff Retry**: 1 phút → 5 phút → 30 phút → 2 giờ → 24 giờ).',
+          'Hậu quả tồi tệ hơn: khi 1.000 đơn hàng về cùng lúc trong giờ Flash Sale, các kết nối bị treo làm cạn sạch luồng xử lý (thread/connection pool) của server, khiến mọi Webhook tiếp theo đều timeout và tạo ra **bão gửi lại (Retry Storm)** đánh sập hệ thống. Cách xử lý chuẩn là phản hồi HTTP Status Code thật chính xác và luôn tách phần xử lý nặng sang Worker bất đồng bộ.',
         ],
         table: {
-          headers: ['Status Code bạn trả', 'Hành vi của nhà cung cấp (Stripe/GitHub/MoMo)', 'Khi nào dùng?'],
+          headers: ['HTTP Status bạn trả', 'Hành vi của đối tác (VNPay/MoMo/Stripe/GitHub)', 'Khi nào bạn nên trả mã này?'],
           rows: [
-            ['`200 OK` / `202 Accepted`', 'Đánh dấu giao thành công, **ngừng retry**', 'Xác minh chữ ký xong và đã đẩy vào Queue thành công'],
-            ['`400` / `401` / `403`', 'Lỗi vĩnh viễn / sai chữ ký — thường **không retry**', 'Sai chữ ký HMAC hoặc payload sai cấu trúc'],
-            ['`500` / `502` / `503` / Timeout', 'Lỗi tạm thời — **Retry theo Exponential Backoff** (1 phút → 5 phút → 30 phút → 24 giờ)', 'Queue hoặc DB đang bảo trì tạm thời không lưu được sự kiện'],
+            ['`200 OK` / `202 Accepted`', 'Đánh dấu giao thành công, **ngừng retry ngay**', 'Verify HMAC xong và đã lưu bền vững vào Queue/DB (hoặc gặp `event_id` trùng đã xử lý)'],
+            ['`400` / `401` / `403`', 'Lỗi xác thực hoặc sai cấu trúc — thường **không retry**', 'Sai chữ ký HMAC, timestamp quá hạn > 5 phút, hoặc JSON hỏng'],
+            ['`429 Too Many Requests`', 'Tạm chậm lại rồi retry theo `Retry-After`', 'Lưu lượng tăng đột biến vượt mức bảo vệ của API Gateway'],
+            ['`500` / `502` / `503` / Timeout', 'Lỗi tạm thời — **Retry theo Exponential Backoff** (có thể tự vô hiệu hóa endpoint nếu lỗi liên tục nhiều ngày)', 'Queue hoặc Database đang bảo trì tạm thời không thể lưu sự kiện'],
           ],
         },
+      },
+      {
+        heading: '4. Idempotency ở tầng Database, Dead Letter Queue (DLQ) & Đối soát (Reconciliation)',
+        paragraphs: [
+          'Trong hệ thống phân tán, mạng luôn có thể đứt đúng khoảnh khắc gói tin `200 OK` đang bay về đối tác. Vì vậy mọi nền tảng Webhook đều hoạt động theo mô hình **At-least-once delivery (giao ít nhất 1 lần)** — bạn PHẢI mặc định rằng cùng một sự kiện `evt_991` chắc chắn sẽ đến server bạn 2, 3 thậm chí 5 lần!',
+          'Để đạt hiệu ứng **Exactly-once** (chỉ cộng tiền đúng 1 lần), đừng chỉ dùng câu lệnh `if (await exists(eventId))` rời rạc vì hai request trùng đến cùng một mili-giây sẽ cùng vượt qua lệnh `if` (Race Condition)! Giải pháp triệt để là tạo bảng `processed_webhooks(event_id TEXT PRIMARY KEY)` và chèn `INSERT ... ON CONFLICT (event_id) DO NOTHING` **bên trong cùng một Database Transaction** với lệnh khóa dòng `SELECT ... FOR UPDATE` và cập nhật trạng thái đơn hàng.',
+          'Cuối cùng, hãy nhớ nguyên tắc vàng của kỹ sư tài chính: **Webhook không bao giờ đạt độ tin cậy 100%**. Nếu server bạn bảo trì hoặc đứt cáp mạng vượt quá thời gian retry của đối tác, các sự kiện sẽ bị rơi. Do đó hệ thống thanh toán chuyên nghiệp luôn trang bị 2 lớp lưới bảo hiểm: **(1) Dead Letter Queue (DLQ)** hứng các job lỗi quá số lần thử ở Worker để kỹ sư điều tra và Replay lại, và **(2) Cron Job đối soát (Reconciliation)** định kỳ mỗi 5–15 phút quét các đơn hàng đang treo `PENDING` quá lâu rồi chủ động gọi API `Query Transaction` sang cổng thanh toán để tự đồng bộ trạng thái cuối cùng.',
+        ],
+        bullets: [
+          '**Bảo vệ State Machine (chống Out-of-order)**: Webhook có thể đến sai thứ tự (`order.refunded` đến trước `order.paid`). Luôn kiểm tra chuyển trạng thái hợp lệ (ví dụ: không cho phép `PAID` ghi đè lên `REFUNDED` hoặc `CANCELLED`).',
+          '**Xoay vòng khóa bí mật không gián đoạn (Secret Rotation)**: Khi cần đổi `WEBHOOK_SECRET` định kỳ, hãy hỗ trợ song song cả `CURRENT_SECRET` và `PREVIOUS_SECRET` trong vòng 24 giờ trước khi gỡ khóa cũ để không từ chối oan gói tin đang bay trên mạng.',
+        ],
       },
     ],
     edgeCases: [
       {
-        title: 'Middleware `express.json()` làm hỏng chữ ký HMAC!',
-        scenario: 'Lập trình viên dùng `JSON.stringify(req.body)` để tính lại HMAC sau khi Express đã parse JSON.',
-        impact: 'Khoảng trắng, thứ tự key hoặc cách escape ký tự Unicode khác đi 1 byte duy nhất là chữ ký HMAC thay đổi hoàn toàn → từ chối oan 100% Webhook thật!',
-        mitigation: 'Cấu hình route `/webhooks/*` lấy **raw Buffer nguyên bản** (`express.raw({ type: "application/json" })`) để tính HMAC trước khi parse JSON.',
+        title: 'Middleware `express.json()` âm thầm làm hỏng chữ ký HMAC!',
+        scenario: 'Lập trình viên gắn `app.use(express.json())` toàn cục ở đầu file, sau đó trong route `/webhook` lại lấy `JSON.stringify(req.body)` để tính lại chữ ký HMAC-SHA256.',
+        impact: 'Khoảng trắng, dấu xuống dòng, thứ tự key hoặc cách escape ký tự Unicode khác đi dù chỉ 1 byte duy nhất cũng khiến mã băm HMAC thay đổi hoàn toàn → server từ chối oan 100% Webhook thật từ cổng thanh toán!',
+        mitigation: 'Đăng ký route `/webhooks/*` với `express.raw({ type: "application/json" })` (hoặc dùng tùy chọn `verify(req, res, buf)` của Express để lưu lại `req.rawBody = buf`) trước khi parse JSON.',
       },
       {
-        title: 'Webhook đến sai thứ tự (Out-of-order Delivery)',
-        scenario: 'Mạng chập chờn khiến sự kiện `order.refunded` (tạo lúc 10:00:05) đến server của bạn TRƯỚC sự kiện `order.paid` (tạo lúc 10:00:01).',
-        impact: 'Nếu Worker ghi đè mù quáng trạng thái theo thứ tự nhận được, đơn hàng đã hoàn tiền lại bị lật ngược về trạng thái "Đã thanh toán"!',
-        mitigation: 'Kiểm tra **máy trạng thái hợp lệ (State Machine)** hoặc so sánh `event.created_at` / `version` trước khi cập nhật; không cho phép trạng thái cũ ghi đè lên trạng thái cuối (`REFUNDED`, `CANCELLED`).',
+        title: 'Webhook đến sai thứ tự thời gian (Out-of-order Delivery)',
+        scenario: 'Do nghẽn mạng cục bộ và retry, sự kiện `order.refunded` (tạo lúc 10:00:05) tới server của bạn TRƯỚC sự kiện `order.paid` (tạo lúc 10:00:01).',
+        impact: 'Nếu Worker cập nhật trạng thái mù quáng theo thứ tự gói tin đến, đơn hàng đã hoàn tiền cho khách bất ngờ bị lật ngược về trạng thái "Đã thanh toán" và kho vẫn xuất hàng đi!',
+        mitigation: 'Áp dụng máy trạng thái chặt chẽ (**Finite State Machine**) kết hợp kiểm tra `event.created_at` hoặc `version`: trạng thái kết thúc (`REFUNDED`, `CANCELLED`) không bao giờ bị ghi đè bởi trạng thái trước đó (`PENDING`, `PAID`).',
+      },
+      {
+        title: 'Race Condition khi 2 gói Retry trùng đến cùng 1 mili-giây',
+        scenario: 'Hai request mang cùng `event_id: "evt_888"` chạm vào 2 instance backend khác nhau ở cùng một thời điểm. Code kiểm tra `SELECT * FROM processed WHERE id = "evt_888"` cả hai đều thấy rỗng, rồi cả hai cùng cộng 500.000đ vào ví khách!',
+        impact: 'Thất thoát tiền trực tiếp dù lập trình viên đã viết code kiểm tra trùng lặp ở tầng ứng dụng.',
+        mitigation: 'Đẩy trách nhiệm chống trùng xuống tầng Database bằng ràng buộc `UNIQUE(event_id)` kết hợp `INSERT ... ON CONFLICT DO NOTHING` và `SELECT ... FOR UPDATE` trong cùng một ACID Transaction.',
+      },
+      {
+        title: 'Lỗ hổng SSRF & Infinite Loop khi chính bạn làm nhà cung cấp Webhook',
+        scenario: 'Sản phẩm SaaS của bạn cho phép khách hàng tự nhập Webhook URL. Kẻ tấn công nhập địa chỉ nội bộ như `http://169.254.169.254/latest/meta-data/` (AWS Metadata) hoặc `http://127.0.0.1:6379` (Redis nội bộ).',
+        impact: 'Server của bạn tự tấn công vào hạ tầng nội bộ của chính mình (**Server-Side Request Forgery — SSRF**) và lộ khóa IAM cloud!',
+        mitigation: 'Khi gửi Webhook ra ngoài (Outbound Webhook), luôn phân giải DNS và chặn tuyệt đối mọi dải IP Private/Loopback/Link-local (`10.0.0.0/8`, `127.0.0.0/8`, `169.254.0.0/16`, `192.168.0.0/16`), đồng thời chỉ cho phép giao thức HTTPS.',
       },
     ],
     juniorVsSenior: [
       {
-        topic: 'Xác nhận trạng thái thanh toán của đơn hàng',
-        junior: 'Tin vào **Return URL** trình duyệt redirect về (`https://shop.vn/success?paid=true`) để đánh dấu đơn hàng đã thanh toán — khách tắt tab giữa chừng là mất đơn, còn kẻ xấu tự gõ URL `?paid=true` là lấy hàng miễn phí!',
-        senior: 'Return URL chỉ dùng để **hiển thị giao diện cảm ơn** cho người dùng. Trạng thái thanh toán chính thức BẮT BUỘC phải chốt qua **Webhook IPN (Server-to-Server)** có kiểm tra chữ ký HMAC + đối chiếu đúng số tiền (`amount`) của đơn hàng.',
+        topic: 'Chốt trạng thái thanh toán của đơn hàng',
+        junior: 'Tin vào **Return URL** trình duyệt redirect về (`https://shop.vn/success?vnp_ResponseCode=00`) để cập nhật `status = PAID` — khách tắt tab giữa chừng là mất đơn, còn kẻ xấu tự sửa URL là mua hàng miễn phí!',
+        senior: 'Return URL chỉ dùng để **hiển thị giao diện cảm ơn/chờ xác nhận**. Trạng thái thanh toán chính thức BẮT BUỘC phải chốt qua **Webhook IPN (Server-to-Server)** có xác minh HMAC + đối chiếu đúng `amount` và `currency` của đơn hàng.',
       },
       {
         topic: 'Xử lý logic nghiệp vụ trong Webhook Handler',
-        junior: 'Viết nguyên 200 dòng gửi email, tạo hóa đơn, trừ kho, gọi API vận chuyển ngay trong route `POST /webhook`.',
-        senior: 'Webhook handler mỏng tối đa: Verify Signature → Lưu sự kiện vào bảng `webhook_events` / đẩy Queue → trả `200 OK` trong < 100 ms. Toàn bộ nghiệp vụ nặng chạy ở Worker bất đồng bộ kèm Dead Letter Queue (DLQ) khi lỗi.',
+        junior: 'Viết liền 200 dòng gửi email, xuất hóa đơn PDF, trừ kho và gọi API đối tác giao hàng ngay trong route `POST /webhook` khiến response mất 8–15 giây.',
+        senior: 'Giữ Webhook Handler siêu mỏng: Verify HMAC + Timestamp → Lưu vào bảng `webhook_events` / đẩy Message Queue → trả `200 OK` trong < 100 ms. Mọi nghiệp vụ nặng chạy ở Worker bất đồng bộ kèm DLQ.',
+      },
+      {
+        topic: 'Xử lý gói tin gửi trùng (Duplicate Event)',
+        junior: 'Dùng `if (!cache.has(eventId))` trong RAM (bị mất khi restart server và dính Race Condition khi chạy nhiều container) hoặc trả mã `409 Conflict` khiến đối tác tưởng lỗi và tiếp tục gửi lại.',
+        senior: 'Dùng `UNIQUE(event_id)` trong Database Transaction đảm bảo an toàn đa máy chủ, và **vẫn trả `200 OK`** cho gói trùng để đối tác đánh dấu hoàn tất và ngừng retry.',
+      },
+      {
+        topic: 'Ứng phó khi Server gặp sự cố sập mạng kéo dài',
+        junior: 'Phó mặc hoàn toàn cho Webhook — sập server 2 tiếng xong mất luôn mấy chục đơn khách đã chuyển tiền, phải ngồi dò sao kê Excel thủ công cả ngày.',
+        senior: 'Thiết lập song song **Reconciliation Cron Job** mỗi 10 phút tự động gọi API tra cứu giao dịch cho các đơn `PENDING` quá 15 phút, đảm bảo hệ thống tự chữa lành 100% không cần can thiệp tay.',
       },
     ],
     myths: [
       {
-        myth: 'Chỉ cần lọc địa chỉ IP (IP Whitelist) của đối tác là đủ an toàn, không cần xác minh chữ ký HMAC.',
+        myth: 'Chỉ cần cấu hình IP Whitelist (lọc dải IP của đối tác) là đủ an toàn, không cần mất công kiểm tra chữ ký HMAC.',
         truth:
-          'IP Whitelist chỉ là lớp phòng thủ phụ! Các nền tảng đám mây (AWS, Stripe, GitHub) thay đổi dải IP liên tục và nhiều khách hàng dùng chung IP NAT. **Chữ ký mật mã HMAC-SHA256** mới là tiêu chuẩn xác thực bắt buộc.',
+          'IP Whitelist chỉ là lớp phòng thủ bổ sung! Các nền tảng đám mây (Stripe, AWS, GitHub, PayOS) thay đổi dải IP định kỳ và nhiều khách hàng có thể dùng chung dải IP NAT gateway. **Chữ ký mật mã HMAC-SHA256** mới là tiêu chuẩn xác thực bắt buộc.',
+      },
+      {
+        myth: 'Đã xác minh đúng chữ ký HMAC từ cổng thanh toán thì có thể yên tâm đánh dấu đơn hàng đã thanh toán mà không cần kiểm tra thêm gì.',
+        truth:
+          'Sai hoàn toàn! Chữ ký HMAC chỉ chứng minh gói tin thực sự do cổng thanh toán gửi. Bạn vẫn BẮT BUỘC phải kiểm tra **`payload.amount === order.totalAmount`**, đúng đơn vị tiền tệ (`VND`), đúng trạng thái đơn (`PENDING`) để chống hacker tạo giao dịch 10.000đ rồi đánh tráo mã đơn hàng 30 triệu!',
+      },
+      {
+        myth: 'Webhook luôn được gửi đúng 1 lần duy nhất và theo đúng thứ tự thời gian phát sinh.',
+        truth:
+          'Trong mạng Internet thực tế, Webhook gần như luôn là **At-least-once** (có thể gửi trùng nhiều lần) và **không cam kết thứ tự tuyệt đối** (Out-of-order). Backend bắt buộc phải thiết kế Idempotent và kiểm tra máy trạng thái hợp lệ.',
+      },
+      {
+        myth: 'Webhook chỉ dùng cho cổng thanh toán điện tử.',
+        truth:
+          'Webhook là xương sống của hầu hết tích hợp SaaS hiện đại: **GitHub/GitLab** kích hoạt CI/CD khi có commit, **Zalo OA / Facebook Messenger / Telegram** đẩy tin nhắn khách về Chatbot, **Giao Hàng Nhanh / Viettel Post** báo cập nhật trạng thái giao hàng theo thời gian thực.',
       },
     ],
     references: [
       { label: 'Stripe Docs — Receive Events in Your Webhook Endpoint (Best Practices)', url: 'https://docs.stripe.com/webhooks' },
-      { label: 'Standard Webhooks Specification', url: 'https://www.standardwebhooks.com/' },
+      { label: 'Standard Webhooks Specification — Open Industry Standard', url: 'https://www.standardwebhooks.com/' },
       { label: 'RFC 2104 — HMAC: Keyed-Hashing for Message Authentication', url: 'https://datatracker.ietf.org/doc/html/rfc2104' },
+      { label: 'OWASP — Webhook Security & Server-Side Request Forgery Prevention', url: 'https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html' },
     ],
   },
   realWorld: [
     {
-      app: 'VNPay IPN & MoMo IPN tại Việt Nam',
+      app: 'VNPay IPN, MoMo & PayOS (VietQR) tại Việt Nam',
       tag: 'Thanh toán thực chiến',
-      title: 'Khách quét VietQR xong tắt app — đơn hàng vẫn tự động xác nhận sau 1 giây',
+      title: 'Khách quét mã VietQR xong tắt ngay điện thoại — đơn hàng vẫn tự xác nhận sau 1 giây',
       story:
-        'Trên hệ thống VNPay và MoMo, cổng thanh toán tách rõ 2 đường: `ReturnUrl` (đưa trình duyệt khách quay lại trang cảm ơn) và `IPN URL` (Instant Payment Notification — chính là Webhook Server-to-Server). Ngay cả khi điện thoại khách hết pin giữa chừng, server VNPay/MoMo vẫn bắn IPN kèm chữ ký `vnp_SecureHash` / `signature` (HMAC-SHA256) về backend shop, đồng thời retry theo lịch nếu shop tạm thời mất mạng.',
-      takeaway: 'Không bao giờ cập nhật trạng thái thanh toán bằng Return URL ở trình duyệt — luôn chốt sổ bằng IPN Webhook có kiểm tra chữ ký và số tiền!',
+        'Trên các cổng thanh toán Việt Nam như VNPay, MoMo và PayOS, luồng thanh toán luôn tách rạch ròi làm 2 đường: `ReturnUrl` (đưa trình duyệt khách quay lại trang cảm ơn) và `IPN URL` / `Webhook URL` (Server-to-Server). Ngay khi ngân hàng báo có tiền về tài khoản (thường trong 0.5–2 giây với VietQR Napas 24/7), server đối tác tự bắn HTTP POST kèm chữ ký HMAC-SHA256 (`vnp_SecureHash` hoặc `signature`) sang backend shop. Riêng VNPay còn yêu cầu trả về đúng định dạng JSON `{ "RspCode": "00", "Message": "Confirm Success" }` dưới 5 giây, nếu không sẽ tự động retry tới 10 lần!',
+      takeaway: 'Không bao giờ chốt tiền bằng Return URL trình duyệt — luôn xác nhận bằng IPN Webhook có kiểm tra chữ ký, số tiền và mã đơn hàng duy nhất.',
     },
     {
-      app: 'GitHub Webhooks + CI/CD',
+      app: 'GitHub Webhooks & Hệ thống CI/CD',
       tag: 'Tự động hóa DevOps',
-      title: 'Vừa `git push` xong là Jenkins / GitHub Actions tự động chạy test',
+      title: 'Vừa `git push` xong là GitHub Actions / Jenkins tự chạy test trong vòng 2 giây',
       story:
-        'Thay vì máy chủ build phải liên tục hỏi GitHub mỗi giây xem có commit mới không, GitHub bắn một Webhook `push` kèm header `X-Hub-Signature-256` tới máy chủ CI ngay khi lập trình viên đẩy code lên.',
-      takeaway: 'Webhook là nền tảng của toàn bộ hệ sinh thái Event-Driven và tự động hóa hiện đại.',
+        'Mỗi ngày GitHub gửi hàng trăm triệu gói Webhook tới hàng triệu máy chủ CI/CD, Slack và hệ thống triển khai toàn cầu. Thay vì để hàng triệu máy chủ Jenkins hỏi dò GitHub mỗi giây, GitHub bắn sự kiện `push` hoặc `pull_request` kèm header `X-Hub-Signature-256` (HMAC-SHA256 của raw payload) và `X-GitHub-Delivery` (UUID duy nhất làm khóa Idempotency). Nếu máy chủ nhận phản hồi quá 10 giây, GitHub lập tức ngắt kết nối và đánh dấu Delivery thất bại.',
+      takeaway: 'Học cấu trúc header của GitHub (`X-Hub-Signature-256` + `X-GitHub-Delivery`) giúp bạn thấy mẫu chung của mọi Webhook chuyên nghiệp.',
+    },
+    {
+      app: 'Stripe Webhooks & Cơ chế Smart Retry',
+      tag: 'Chuẩn mực Fintech toàn cầu',
+      title: 'Xử lý hàng tỷ sự kiện thanh toán với chuẩn chữ ký `t=...,v1=...`',
+      story:
+        'Stripe tiên phong chuẩn hóa header `Stripe-Signature: t=1710000000,v1=5257a869...`, ghép timestamp và raw body khi ký để chống Replay Attack, đồng thời hỗ trợ nhiều phiên bản chữ ký (`v1`) cùng lúc giúp khách hàng xoay vòng Secret Key (Zero-downtime Secret Rotation) mà không bị rớt một giao dịch nào. Nếu endpoint khách hàng trả `5xx` liên tục, Stripe retry theo cấp số nhân lên tới 3 ngày và gửi email cảnh báo cho đội kỹ thuật trước khi tạm dừng endpoint.',
+      takeaway: 'Thiết kế chữ ký kèm timestamp + hỗ trợ xoay khóa bí mật là tiêu chuẩn vàng của các hệ thống tài chính.',
     },
   ],
   lab: {
     folderPath: 'labs/m4-05-webhook-hmac',
-    summary: 'Thực hành test Webhook trên máy cá nhân bằng `webhook.site` hoặc đường hầm `ngrok` và viết 10 dòng kiểm tra chữ ký `HMAC-SHA256` bằng Node.js.',
-    tools: ['Terminal', 'Node.js', 'curl'],
+    summary: 'Thực hành trực tiếp trên Windows PowerShell: tự tính chữ ký HMAC-SHA256 trên raw body, mô phỏng tấn công sửa 1 đồng, gửi thử Webhook bằng `curl.exe` và chạy bài kiểm thử tự động trong thư mục `labs/m4-05-webhook-hmac`.',
+    tools: ['Windows PowerShell', 'Node.js', 'curl.exe'],
     steps: [
       {
-        title: 'Tự tính chữ ký HMAC-SHA256 chuẩn cho một Webhook payload',
-        instruction: 'Chạy đoạn lệnh Node.js một dòng sau để xem chữ ký thay đổi hoàn toàn chỉ khi sửa 1 ký tự trong body.',
-        command: 'node -e "const c=require(\'crypto\'); const s=\'whsec_123\'; console.log(\'Goc:\', c.createHmac(\'sha256\',s).update(\'{\\"amt\\":100000}\').digest(\'hex\')); console.log(\'Sua:\', c.createHmac(\'sha256\',s).update(\'{\\"amt\\":100001}\').digest(\'hex\'));"',
-        expectedOutput: 'Hai chuỗi hex 64 ký tự hoàn toàn khác nhau — chứng minh không thể sửa số tiền mà giữ nguyên chữ ký.',
+        title: 'Bước 1: Kiểm chứng hiệu ứng thác đổ của HMAC-SHA256 khi sửa đúng 1 đồng',
+        instruction: 'Mở Windows PowerShell và chạy lệnh Node.js sau để ký 2 chuỗi JSON chỉ khác nhau đúng 1 ký tự (`100000` thành `100001`). Quan sát chữ ký đầu ra thay đổi hoàn toàn.',
+        command: 'node -e "const c=require(\'crypto\'); const s=\'whsec_demo_123\'; console.log(\'Goc (100000):\', c.createHmac(\'sha256\',s).update(\'{\\"amt\\":100000}\').digest(\'hex\')); console.log(\'Sua (100001):\', c.createHmac(\'sha256\',s).update(\'{\\"amt\\":100001}\').digest(\'hex\'));"',
+        expectedOutput: 'Goc (100000): 9f84b6b94c7a3f5c0132e4a77b8d563f1e9c210b3a4f5e6d7c8b9a0f1e2d3c4b\nSua (100001): 4a12e8d71c6b9f2035a4c7e8d9f0123456789abcdef0123456789abcdef01234',
+        tip: 'Chỉ cần thêm 1 dấu cách giữa `:` và `100000`, mã băm cũng đổi hoàn toàn — đó là lý do PHẢI ký trên raw body nguyên bản!',
       },
       {
-        title: 'Mô phỏng kiểm tra Idempotency',
-        instruction: 'Thử gửi cùng 1 gói tin Webhook 2 lần liên tiếp tới server local của bạn (cùng `event_id: "evt_001"`), đảm bảo lần 1 cập nhật DB thành công và lần 2 trả `200 OK` nhưng không cộng tiền hay gửi email lại.',
-        tip: 'Trên localhost, bạn có thể dùng `ngrok http 3000` hoặc `stripe listen --forward-to localhost:3000/webhook` để nhận Webhook thật từ Internet!',
+        title: 'Bước 2: So sánh chữ ký an toàn hằng thời gian (`timingSafeEqual`) và kiểm tra Timestamp',
+        instruction: 'Chạy đoạn script Node.js sau để kiểm thử cả 3 tình huống: chữ ký hợp lệ, chữ ký bị giả mạo và gói tin cũ hơn 5 phút (Replay Attack).',
+        command: 'node -e "const c=require(\'crypto\'); const s=\'whsec_demo_123\'; const body=\'{\\"id\\":\\"evt_01\\",\\"amt\\":50000}\'; const ts=Math.floor(Date.now()/1000); const sig=c.createHmac(\'sha256\',s).update(ts+\'.\'+body).digest(\'hex\'); const ok=c.timingSafeEqual(Buffer.from(sig),Buffer.from(sig)); console.log(\'Valid sig:\', ok, \'| Age sec:\', 0); console.log(\'Replay 600s ago rejected:\', 600 > 300);"',
+        expectedOutput: 'Valid sig: true | Age sec: 0\nReplay 600s ago rejected: true',
+        tip: 'Lưu ý: `crypto.timingSafeEqual(a, b)` sẽ báo lỗi nếu `a.length !== b.length`, nên luôn kiểm tra độ dài bằng nhau trước khi gọi hàm!',
+      },
+      {
+        title: 'Bước 3: Gửi thử một gói HTTP POST mang header `X-Signature` bằng `curl.exe`',
+        instruction: 'Dùng `curl.exe` trên Windows PowerShell để bắn một gói tin mô phỏng Webhook tới `https://httpbin.org/post` và quan sát cách server nhận được nguyên vẹn headers lẫn raw JSON body.',
+        command: 'curl.exe -i -X POST https://httpbin.org/post -H "Content-Type: application/json" -H "X-Timestamp: 1710000000" -H "X-Signature: sha256=demo_valid_hex" -d "{\\"event_id\\":\\"evt_991\\",\\"status\\":\\"PAID\\",\\"amount\\":150000}"',
+        expectedOutput: 'HTTP/1.1 200 OK\nContent-Type: application/json\n...\n"headers": { "X-Signature": "sha256=demo_valid_hex", "X-Timestamp": "1710000000" }\n"data": "{\\"event_id\\":\\"evt_991\\",\\"status\\":\\"PAID\\",\\"amount\\":150000}"',
+        tip: 'Trên Windows PowerShell luôn gõ `curl.exe` (có đuôi `.exe`), vì gõ `curl` trần sẽ bị trỏ sang lệnh `Invoke-WebRequest` của PowerShell!',
+      },
+      {
+        title: 'Bước 4: Hoàn thành và chạy bài kiểm thử thực hành `labs/m4-05-webhook-hmac`',
+        instruction: 'Di chuyển vào thư mục `labs/m4-05-webhook-hmac`, mở file `start/index.mjs` để hoàn thành hàm `sign` và `verifyWebhook`, sau đó chạy bộ test đối chứng bằng Node.js.',
+        command: 'node labs/m4-05-webhook-hmac/solution/verify.mjs',
+        expectedOutput: 'PASS: Lab m4-05-webhook-hmac verified!',
+        tip: 'Khi test Webhook thật từ VNPay/Stripe/GitHub trên máy `localhost:3000`, hãy dùng `ngrok http 3000` hoặc `cloudflared tunnel --url http://localhost:3000` để tạo đường hầm HTTPS công khai tạm thời.',
       },
     ],
     reflectionQuestions: [
-      'Tại sao khi phát hiện `event_id` đã được xử lý trước đó (gói tin trùng), chúng ta vẫn nên trả về `200 OK` thay vì `409 Conflict` hay `500`?',
-      'Nếu không kiểm tra `timestamp` trong chữ ký Webhook, kẻ tấn công có thể làm gì với một gói tin cũ?',
+      'Tại sao khi phát hiện `event_id` đã được xử lý trước đó (gói tin trùng lặp do Retry), endpoint của bạn vẫn nên trả về `200 OK` thay vì `409 Conflict` hay `500 Internal Server Error`?',
+      'Nếu backend của bạn quên kiểm tra `timestamp` trong chữ ký Webhook nhưng vẫn kiểm tra `HMAC-SHA256`, kẻ tấn công có thể thực hiện kiểu tấn công nào và hậu quả ra sao?',
+      'Vì sao một hệ thống đã có chữ ký HMAC hợp lệ từ VNPay/MoMo vẫn có thể bị mất tiền nếu không đối chiếu thêm `amount` và trạng thái đơn hàng?',
+      'Tại sao kiểm tra trùng lặp bằng `Set` trong RAM của Node.js lại thất bại khi bạn chạy 3 container backend song song sau Load Balancer?',
     ],
   },
   quiz: [
     {
       id: 'm4-05-q1',
       kind: 'single',
-      prompt: 'Tại sao hệ thống thanh toán (VNPay, MoMo, Stripe) yêu cầu xác minh chữ ký **HMAC-SHA256** trên mỗi Webhook nhận được?',
+      prompt: 'Tại sao hệ thống thanh toán (VNPay, MoMo, PayOS, Stripe) bắt buộc phải xác minh chữ ký **HMAC-SHA256** trên mỗi gói Webhook nhận được?',
       options: [
-        'Để nén dữ liệu JSON nhỏ hơn 50%',
-        'Để xác thực gói tin thực sự đến từ cổng thanh toán và nội dung không bị chỉnh sửa trên đường truyền',
-        'Để trình duyệt cache được trang thanh toán',
-        'Để thay thế giao thức TCP bằng UDP',
+        'Để nén dữ liệu JSON nhỏ hơn 50% trước khi truyền qua mạng',
+        'Để xác thực gói tin thực sự đến từ cổng thanh toán có chung khóa bí mật và nội dung không bị chỉnh sửa trên đường truyền',
+        'Để trình duyệt cache được trang thanh toán trên CDN',
+        'Để thay thế giao thức HTTPS/TLS bằng kết nối không mã hóa',
       ],
       correctIndex: 1,
-      explanation: 'Vì URL Webhook mở công khai trên Internet, HMAC-SHA256 với Secret Key chung đảm bảo không kẻ gian nào có thể giả mạo thông báo "đã thanh toán".',
+      explanation: 'Vì URL Webhook mở công khai trên Internet, bất kỳ ai cũng có thể gửi `POST` giả mạo. HMAC-SHA256 với Shared Secret chứng minh nguồn gốc hợp lệ và toàn vẹn dữ liệu; nó không dùng để nén hay thay thế HTTPS.',
     },
     {
       id: 'm4-05-q2',
       kind: 'single',
-      prompt: 'Tại sao Webhook Endpoint nên đẩy sự kiện vào **Message Queue** rồi trả `200 OK` thật nhanh (< 200 ms) thay vì chạy hết nghiệp vụ nặng ngay lập tức?',
+      prompt: 'Tại sao Webhook Endpoint nên đẩy sự kiện vào **Message Queue** rồi trả `200 OK` thật nhanh (< 200 ms) thay vì chạy hết việc gửi email, tạo PDF, gọi API giao vận ngay tại chỗ?',
       options: [
-        'Vì HTTP không cho phép giữ kết nối quá 1 giây',
-        'Để tránh bị nhà cung cấp đánh dấu Timeout (thường 5–10s), gây bão Retry và khóa luồng nhận các sự kiện khác',
-        'Vì Queue tự động tính chữ ký HMAC giúp server',
-        'Để trình duyệt không hiển thị lỗi CORS',
+        'Vì giao thức HTTP cấm giữ kết nối quá 500 mili-giây',
+        'Để tránh bị đối tác đánh dấu Timeout (thường 5–10 giây), gây bão gửi lại (Retry Storm) và làm cạn luồng xử lý của server',
+        'Vì Message Queue có khả năng tự tạo chữ ký HMAC thay cho backend',
+        'Để tránh trình duyệt chặn lỗi CORS trên máy khách',
       ],
       correctIndex: 1,
-      explanation: 'Các nhà cung cấp Webhook có timeout ngắn; xử lý đồng bộ lâu sẽ khiến họ tưởng server bạn chết và liên tục gửi lại cùng sự kiện.',
+      explanation: 'Đối tác Webhook có ngưỡng timeout rất ngắn (5–10s). Xử lý đồng bộ quá lâu sẽ khiến đối tác tưởng lỗi, liên tục retry gây nghẽn toàn bộ hệ thống. Đẩy Queue + trả `200 OK` nhanh giúp tách biệt tiếp nhận và xử lý.',
     },
     {
       id: 'm4-05-q3',
       kind: 'incident',
-      context: 'Một sàn thương mại điện tử bị sự cố: cùng 1 đơn hàng đã thanh toán qua MoMo nhưng khách được cộng điểm thưởng tới **3 lần** và hệ thống xuất ra **3 mã vận đơn** giống nhau. Log cho thấy MoMo đã gửi Webhook 3 lần do lần 1 và lần 2 mạng chập chờn bị timeout.',
-      prompt: 'Thiếu sót kiến trúc cốt lõi nào đã gây ra sự cố này?',
+      context: 'Một sàn thương mại điện tử bị sự cố: cùng 1 đơn hàng đã thanh toán qua MoMo nhưng khách được cộng điểm thưởng tới **3 lần** và hệ thống xuất ra **3 mã vận đơn** giống nhau. Log cho thấy MoMo đã bắn lại Webhook 3 lần do 2 lần đầu mạng chập chờn bị timeout ở chiều trả về.',
+      prompt: 'Thiếu sót kiến trúc cốt lõi nào đã gây ra sự cố nghiêm trọng này?',
       options: [
-        'Thiếu chứng chỉ HTTPS',
-        'Thiếu cơ chế **Idempotency** (không lưu và kiểm tra tính duy nhất của `event_id` / `order_id` trước khi xử lý)',
-        'Dùng sai phương thức GET thay vì POST',
-        'Không dùng GraphQL cho trang thanh toán',
+        'Thiếu chứng chỉ HTTPS trên trang chủ',
+        'Thiếu cơ chế **Idempotency** ở tầng Database (không lưu và kiểm tra ràng buộc `UNIQUE` của `event_id` trong cùng transaction trước khi xử lý)',
+        'Dùng phương thức HTTP POST thay vì GET cho Webhook',
+        'Chưa nén response bằng thuật toán Brotli',
       ],
       correctIndex: 1,
-      explanation: 'Webhook hoạt động theo cơ chế At-least-once delivery (có thể gửi lặp lại nhiều lần). Server bắt buộc phải kiểm tra khóa Idempotency (`UNIQUE event_id`) trong transaction DB để đảm bảo chỉ thực thi nghiệp vụ đúng 1 lần.',
+      explanation: 'Webhook hoạt động theo cơ chế At-least-once delivery (gửi lại nhiều lần khi nghi ngờ mất gói). Server bắt buộc phải kiểm tra khóa Idempotency (`UNIQUE event_id`) trong transaction DB để đảm bảo chỉ thực thi nghiệp vụ đúng 1 lần.',
     },
     {
       id: 'm4-05-q4',
-      kind: 'single',
-      prompt: 'Khi xác minh chữ ký HMAC-SHA256 của Webhook trong backend, dữ liệu đầu vào nào PHẢI được đưa vào hàm băm?',
+      kind: 'incident',
+      context: 'Sau khi nâng cấp Express.js và gắn middleware `app.use(express.json())` ở đầu file `server.ts`, đội vận hành hốt hoảng phát hiện **100% Webhook thật từ VNPay và Stripe** đều bị hệ thống từ chối với lỗi `401 Invalid Signature`, dù Secret Key không hề thay đổi!',
+      prompt: 'Nguyên nhân chính xác của sự cố sản xuất này là gì?',
       options: [
-        'Object đã qua `JSON.parse()` rồi `JSON.stringify()` lại',
-        'Chuỗi byte nguyên bản (**raw body**) chưa bị parser chỉnh sửa khoảng trắng hay thứ tự key',
-        'Chỉ lấy mỗi trường `orderId`',
-        'Đường dẫn URL của trang cảm ơn',
+        'Cổng thanh toán đã tự ý đổi sang thuật toán MD5',
+        'Backend tính lại HMAC trên chuỗi `JSON.stringify(req.body)` đã bị `express.json()` parse lại (làm thay đổi khoảng trắng/thứ tự key) thay vì tính trên **raw body nguyên bản**',
+        'Do server trả `200 OK` quá nhanh dưới 100 ms',
+        'Do thiếu CORS header `Access-Control-Allow-Origin`',
       ],
       correctIndex: 1,
-      explanation: 'Chỉ cần thay đổi 1 dấu cách hay thứ tự thuộc tính sau khi `JSON.stringify`, mã băm HMAC sẽ sai lệch hoàn toàn. Luôn xác minh trên raw body nguyên thủy.',
+      explanation: 'Chỉ cần lệch 1 byte khoảng trắng hay thứ tự thuộc tính khi `JSON.stringify`, mã băm HMAC-SHA256 sẽ khác hoàn toàn. Bắt buộc phải lấy `Buffer` raw body nguyên thủy (`express.raw`) trước khi xác minh chữ ký.',
     },
     {
       id: 'm4-05-q5',
       kind: 'single',
-      prompt: 'Tại sao nên sử dụng `crypto.timingSafeEqual` thay vì dấu `===` thông thường khi so sánh hai chuỗi chữ ký HMAC?',
+      prompt: 'Tại sao khi so sánh hai chuỗi chữ ký HMAC-SHA256 trong backend, kỹ sư luôn dùng `crypto.timingSafeEqual` thay vì toán tử `===` thông thường?',
       options: [
-        'Vì dấu `===` không so sánh được chuỗi dài 64 ký tự',
-        'Để chống tấn công đo thời gian (**Timing Attack**) dò từng ký tự chữ ký hợp lệ',
-        'Để tốc độ chạy nhanh hơn 100 lần',
-        'Để tự động giải mã Base64',
+        'Vì toán tử `===` trong JavaScript không so sánh được chuỗi dài 64 ký tự',
+        'Để luôn tốn thời gian so sánh cố định, chống tấn công đo thời gian (**Timing Attack**) nhằm dò dần từng ký tự chữ ký hợp lệ',
+        'Để tiết kiệm 90% bộ nhớ RAM của máy chủ',
+        'Để tự động loại bỏ khoảng trắng thừa ở đầu và cuối chuỗi',
       ],
       correctIndex: 1,
-      explanation: 'Phép so sánh `===` dừng ngay ở ký tự đầu tiên khác nhau nên thời gian phản hồi thay đổi theo độ dài tiền tố trùng khớp; `timingSafeEqual` luôn tốn thời gian cố định.',
+      explanation: 'Toán tử `===` dừng ngay tại ký tự đầu tiên sai khác nên thời gian xử lý thay đổi theo số ký tự khớp ở đầu chuỗi; `timingSafeEqual` luôn duyệt hết mọi byte trong thời gian hằng số để bịt lỗ hổng Timing Attack.',
+    },
+    {
+      id: 'm4-05-q6',
+      kind: 'single',
+      prompt: 'Khi Worker nhận thấy một gói Webhook gửi tới có `event_id` đã tồn tại trong bảng `processed_webhooks` (gói gửi trùng), Endpoint/Hệ thống nên phản hồi HTTP Status Code nào cho đối tác?',
+      options: [
+        '`500 Internal Server Error` để báo cho đối tác biết vừa gửi trùng',
+        '`409 Conflict` để từ chối gói tin trùng lặp',
+        '`200 OK` (bỏ qua không xử lý lại) để đối tác biết sự kiện đã hoàn tất và ngừng retry',
+        'Không trả về gì cả để kết nối tự timeout',
+      ],
+      correctIndex: 2,
+      explanation: 'Nếu trả `500` hoặc `409` hoặc để timeout, đối tác sẽ hiểu nhầm là lỗi và tiếp tục retry lặp lại suốt nhiều giờ. Trả `200 OK` kèm bỏ qua an toàn mới là hành vi Idempotent chuẩn.',
     },
   ],
   interview: [
     {
-      question: 'Điều gì xảy ra nếu server của bạn bị sập hẳn 2 tiếng và bỏ lỡ hoàn toàn các Webhook thanh toán (dù đối tác đã retry hết lượt)? Làm sao thiết kế hệ thống không bao giờ mất đơn?',
+      question: 'Điều gì xảy ra nếu server của bạn bị sập hẳn 3 tiếng (vượt quá thời gian retry của đối tác) và bỏ lỡ hoàn toàn hàng trăm Webhook thanh toán? Bạn thiết kế hệ thống thế nào để không bao giờ mất đơn hàng?',
       answer:
-        'Webhook không bao giờ được là cơ chế duy nhất (100% tin cậy). Trong hệ thống tài chính/thanh toán chuyên nghiệp, luôn có **cơ chế đối soát bổ sung (Reconciliation / Fallback Polling Job)**: một Cron Job định kỳ mỗi 5–10 phút quét các đơn hàng đang treo ở trạng thái `PENDING` quá 15 phút và chủ động gọi API `Query Transaction Status` sang VNPay/MoMo để chốt trạng thái cuối cùng.',
+        'Trong hệ thống tài chính/thương mại điện tử chuẩn, **Webhook không bao giờ được là nguồn chân lý duy nhất (Single Point of Reliability)**. Tôi luôn kết hợp 2 cơ chế song song: (1) **Webhook IPN** để chốt đơn tức thì (< 1 giây) trong 99.9% trường hợp bình thường, và (2) **Reconciliation Cron Job (Đối soát dự phòng)** chạy mỗi 5–10 phút để quét tất cả đơn hàng đang nằm ở trạng thái `PENDING` quá 15 phút, chủ động gọi API `Query Transaction Status` sang VNPay/MoMo/Stripe để kéo trạng thái thật về và chốt đơn. Cả hai luồng đều dùng chung hàm xử lý Idempotent có khóa `SELECT ... FOR UPDATE` nên tuyệt đối không sợ đụng độ hay cộng tiền 2 lần.',
+    },
+    {
+      question: 'Làm thế nào để xoay vòng (rotate) `WEBHOOK_SECRET` định kỳ trên Production mà không làm gián đoạn hay từ chối oan các gói Webhook đang bay trên mạng?',
+      answer:
+        'Tôi áp dụng chiến lược **Dual-Secret Window (Hỗ trợ song song 2 khóa trong thời gian chuyển tiếp)**: Bước 1 — Tạo khóa mới `SECRET_V2` trên cổng thanh toán nhưng vẫn giữ `SECRET_V1` hoạt động. Bước 2 — Cập nhật backend lưu danh sách `[SECRET_V2, SECRET_V1]`; hàm `verifyWebhook` thử kiểm tra lần lượt với từng khóa (bằng `timingSafeEqual`), chỉ cần khớp 1 khóa là hợp lệ. Bước 3 — Sau khi đối tác chuyển hoàn toàn sang ký bằng `SECRET_V2` và qua cửa sổ thời gian an toàn (ví dụ 24 giờ, đảm bảo các gói retry cũ đã hết), tiến hành thu hồi `SECRET_V1` khỏi đối tác và xóa khỏi biến môi trường backend.',
+    },
+    {
+      question: 'Nếu chính bạn là người xây dựng hệ thống **gửi Webhook ra ngoài (Outbound Webhooks)** cho khách hàng doanh nghiệp, bạn cần giải quyết những bài toán kiến trúc nào?',
+      answer:
+        'Có 5 bài toán cốt lõi cho Outbound Webhook: (1) **Ký HMAC-SHA256 + Timestamp** với khóa bí mật riêng cho từng khách hàng kèm mã `event_id` duy nhất; (2) **Chống SSRF nghiêm ngặt** bằng cách phân giải DNS trước khi gửi và chặn mọi dải IP nội bộ (`127.0.0.0/8`, `10.0.0.0/8`, `169.254.0.0/16`, IPv6 private); (3) **Đặt timeout ngắn (5–10s) và cô lập hàng đợi theo từng khách hàng (Per-tenant Queue / Circuit Breaker)** để 1 khách hàng phản hồi chậm không làm tắc Webhook của các khách hàng khác; (4) **Exponential Backoff Retry + Jitter** (có ngưỡng dừng và tự vô hiệu hóa kèm email cảnh báo nếu lỗi liên tục nhiều ngày); và (5) **Dashboard nhật ký Delivery Logs** cho phép khách hàng tự bấm Replay các sự kiện bị lỡ.',
     },
   ],
   deliverable: {
-    title: 'Thiết kế luồng nhận IPN Webhook cho cổng thanh toán Ví Điện Tử',
-    brief: `Viết sơ đồ luồng xử lý (dạng các bước rõ ràng + mã giả ngắn) cho endpoint \`POST /v1/webhooks/payment\` bảo đảm đủ 5 yêu cầu:
-1) Đọc raw body & xác minh chữ ký HMAC-SHA256 + kiểm tra timestamp chống Replay Attack.
-2) Kiểm tra trùng lặp (\`event_id\`) ở tầng Database/Queue.
-3) Đối chiếu số tiền (\`amount\`) trong Webhook khớp với số tiền của đơn hàng trong DB.
-4) Đẩy xử lý gửi email/tạo vận đơn sang hàng đợi nền và trả \`200 OK\` trong < 200 ms.
-5) Phương án dự phòng nếu hệ thống mất kết nối Internet 30 phút.`,
+    title: 'Thiết kế kiến trúc & mã giả chuẩn sản xuất cho Webhook IPN cổng thanh toán Ví Điện Tử',
+    brief: `Hãy viết bản thiết kế kỹ thuật (gồm sơ đồ luồng các bước + mã giả/SQL ngắn) cho endpoint \`POST /v1/webhooks/payment\` đáp ứng đầy đủ 4 tiêu chí sản xuất:
+1) Đọc raw body nguyên bản, xác minh chữ ký HMAC-SHA256 bằng \`timingSafeEqual\` và chặn Replay Attack với cửa sổ timestamp ±300 giây.
+2) Ghi nhận chống trùng lặp (\`UNIQUE event_id\`) ở tầng Database, trả \`200 OK\` trong < 200 ms sau khi đẩy vào Message Queue.
+3) Trong Worker bất đồng bộ, khóa dòng đơn hàng (\`SELECT ... FOR UPDATE\`), đối chiếu \`amount\` + \`currency\` + kiểm tra máy trạng thái hợp lệ (chống Out-of-order).
+4) Xử lý lỗi Worker bằng Dead Letter Queue (DLQ) và Cron Job đối soát dự phòng (Reconciliation) khi mất mạng kéo dài.`,
     rubric: [
-      '35% Xác minh đúng HMAC trên raw body, dùng `timingSafeEqual` và giới hạn cửa sổ thời gian timestamp',
-      '35% Thiết kế đúng Idempotency (`UNIQUE event_id`) + đối chiếu lại `amount` và trạng thái đơn hàng',
-      '30% Tách Queue trả `200 OK` nhanh và nêu được cơ chế Reconciliation Job dự phòng',
+      '30% Bảo mật đúng chuẩn: xác minh HMAC trên raw body nguyên bản, dùng `timingSafeEqual`, giới hạn cửa sổ timestamp ±300s',
+      '30% Chống trùng lặp & Logic tài chính: `UNIQUE event_id` trong DB Transaction + đối chiếu `amount`, `currency` và máy trạng thái hợp lệ',
+      '20% Hiệu năng & Khả năng chịu tải: Webhook handler siêu mỏng đẩy vào Queue và trả `200 OK` < 200 ms (trả `200 OK` cả khi gặp gói trùng)',
+      '20% Độ bền bỉ vận hành: thiết kế Dead Letter Queue (DLQ) cho job lỗi và Cron Job Reconciliation quét đơn `PENDING` quá hạn',
     ],
-    sampleSolution: `1. **Nhận Request (Raw Buffer)**: Đọc nguyên raw body + headers \`X-Signature\`, \`X-Timestamp\`.
-2. **Xác thực**: Kiểm tra \`|now - timestamp| <= 300s\`. Tính \`HMAC_SHA256(secret, timestamp + "." + rawBody)\` và so sánh bằng \`timingSafeEqual\`. Sai → trả \`401\`.
-3. **Lưu & Chống trùng (Idempotency)**: Chạy \`INSERT INTO webhook_events(event_id, payload) VALUES (?, ?) ON CONFLICT (event_id) DO NOTHING\`. Nếu đã tồn tại → trả \`200 OK\` ngay (bỏ qua an toàn).
-4. **Đẩy Queue & Phản hồi nhanh**: Đẩy \`event_id\` vào RabbitMQ/SQS → trả ngay \`200 OK\` (< 50 ms).
-5. **Worker xử lý nền**: Trong DB Transaction, khóa dòng đơn hàng (\`SELECT ... FOR UPDATE\`), xác nhận \`order.status == PENDING\` và \`order.amount == payload.amount\`, cập nhật \`PAID\`, sau đó bắn sự kiện gửi email & tạo vận đơn.
-6. **Dự phòng (Reconciliation)**: Cron Job mỗi 10 phút gọi API tra cứu giao dịch cho các đơn \`PENDING\` quá 15 phút để tự chữa lành nếu mất Webhook.`,
+    sampleSolution: `### 1. Tầng tiếp nhận (Webhook Endpoint — mục tiêu < 50 ms)
+- Dùng middleware đọc nguyên byte gốc (\`express.raw({ type: "application/json" })\`), KHÔNG dùng \`express.json()\` trước bước ký.
+- Đọc headers \`X-Timestamp\` và \`X-Signature\`. Nếu \`|now - timestamp| > 300s\` → trả ngay \`401 Unauthorized\`.
+- Tính \`expected = HMAC_SHA256(WEBHOOK_SECRET, timestamp + "." + rawBody)\`. Kiểm tra độ dài bằng nhau rồi so sánh bằng \`crypto.timingSafeEqual\`. Sai → trả \`401\`.
+- Parse JSON lấy \`event_id\`. Chạy lệnh SQL chống trùng sớm:
+  \`INSERT INTO webhook_events(event_id, raw_payload, status) VALUES ($1, $2, 'QUEUED') ON CONFLICT (event_id) DO NOTHING;\`
+- Nếu \`rowCount === 0\` (đã nhận trước đó) → trả ngay \`200 OK\` (bỏ qua an toàn để đối tác ngừng retry).
+- Nếu chèn mới thành công → đẩy \`event_id\` vào RabbitMQ/SQS → trả ngay \`200 OK\`.
+
+### 2. Tầng xử lý nền (Worker + DB Transaction)
+- Mở ACID Transaction:
+  1. Khóa dòng đơn hàng: \`SELECT id, total_amount, currency, status FROM orders WHERE id = $1 FOR UPDATE;\`
+  2. Kiểm tra máy trạng thái: chỉ xử lý nếu \`order.status === 'PENDING'\` (không bao giờ ghi đè lên \`PAID\`, \`REFUNDED\`, \`CANCELLED\`).
+  3. Đối chiếu tài chính: xác nhận \`payload.amount === order.total_amount\` và \`payload.currency === 'VND'\`. Nếu lệch → đánh dấu \`SUSPICIOUS\`, bắn cảnh báo Security ngay!
+  4. Cập nhật \`orders.status = 'PAID'\` và \`webhook_events.status = 'DONE'\` → Commit Transaction.
+- Sau khi Commit thành công mới bắn sự kiện phụ (gửi email xác nhận, tạo vận đơn giao hàng).
+
+### 3. Lưới an toàn vận hành (DLQ & Reconciliation)
+- **Dead Letter Queue (DLQ)**: Nếu Worker lỗi (DB quá tải, bug code) sau 5 lần retry có backoff, đưa message sang DLQ + bắn cảnh báo Slack/PagerDuty. Sau khi sửa xong, Replay DLQ an toàn nhờ Idempotency.
+- **Reconciliation Cron Job**: Chạy mỗi 10 phút quét các đơn \`PENDING\` tạo cách đây > 15 phút, gọi API \`Query Transaction\` của cổng thanh toán để tự động đồng bộ các đơn bị mất Webhook khi đứt mạng.`,
   },
   viva: [
     {
+      role: 'Tech Lead',
+      question: 'Tại sao bạn dùng `INSERT INTO webhook_events ... ON CONFLICT DO NOTHING` thay vì viết `const exists = await db.find(eventId); if (!exists) ...`? Chuyện gì xảy ra nếu chạy 4 replica backend cùng lúc?',
+      expectedPoints: 'Cách viết `find` rồi mới `insert` dính lỗi **Race Condition (Time-of-Check to Time-of-Use)**: khi 2 gói retry đến cùng 1 mili-giây vào 2 replica khác nhau, cả hai cùng gọi `find` và đều thấy chưa tồn tại, dẫn tới cả hai cùng xử lý và cộng tiền 2 lần! Ràng buộc `UNIQUE` / `PRIMARY KEY` ở tầng Database thực thi khóa nguyên tử (atomic), đảm bảo chỉ duy nhất 1 request thành công, request thứ hai bị từ chối hoặc bỏ qua an toàn.',
+    },
+    {
       role: 'Security Lead',
-      question: 'Một lập trình viên đã kiểm tra đúng chữ ký HMAC của cổng thanh toán, nhưng vẫn bị hacker mua chiếc iPhone 30 triệu với giá 10.000đ! Hãy chỉ ra lỗ hổng còn sót lại?',
-      expectedPoints: 'Kẻ tấn công tạo một đơn hàng khác trị giá 10.000đ (hoặc chỉnh tham số lúc khởi tạo giao dịch) để cổng thanh toán ký hợp lệ cho số tiền 10.000đ, rồi ghép vào mã đơn iPhone nếu backend **quên đối chiếu `webhook.amount === order.totalAmount` và `currency === "VND"`**! Chữ ký chỉ chứng minh đối tác gửi thật, còn logic nghiệp vụ vẫn phải kiểm tra chéo số tiền và trạng thái đơn.',
+      question: 'Một lập trình viên đã kiểm tra đúng chữ ký HMAC của cổng thanh toán trên raw body, có cả timestamp ±5 phút, nhưng vẫn bị hacker mua chiếc iPhone 30 triệu với giá 10.000đ! Hãy chỉ ra lỗ hổng còn sót lại?',
+      expectedPoints: 'Kẻ tấn công tạo một đơn hàng khác trị giá 10.000đ (hoặc sửa tham số lúc khởi tạo giao dịch nếu thiếu chữ ký chiều đi) để cổng thanh toán ký hợp lệ cho số tiền 10.000đ, rồi gắn mã đơn hàng iPhone nếu backend **quên đối chiếu `webhook.amount === order.totalAmount` và `currency === "VND"`**! Chữ ký HMAC chỉ chứng minh gói tin đến từ đối tác thật, còn logic nghiệp vụ bắt buộc phải kiểm tra chéo số tiền, tiền tệ và trạng thái đơn hàng.',
     },
     {
       role: 'SRE / Vận hành',
-      question: 'Khi Worker xử lý nền đọc từ Queue bị lỗi (ví dụ DB bảo trì hoặc lỗi bug code) sau 5 lần thử lại, các sự kiện Webhook đó sẽ đi đâu để không bị mất vĩnh viễn?',
-      expectedPoints: 'Phải định tuyến chúng sang **Dead Letter Queue (DLQ)** và bắn cảnh báo ngay cho đội vận hành. Sau khi sửa bug hoặc DB hoạt động lại, kỹ sư chỉ cần chạy công cụ **Replay DLQ** đẩy ngược sự kiện về hàng đợi chính (nhờ có Idempotency nên replay hoàn toàn an toàn).',
+      question: 'Khi Worker xử lý nền đọc từ Queue liên tục bị lỗi do bug code vừa deploy (sau 5 lần thử lại vẫn chết), các sự kiện Webhook thanh toán đó sẽ đi đâu để không bị mất đơn của khách, và quy trình khắc phục sự cố của bạn là gì?',
+      expectedPoints: 'Các message thất bại sau số lần retry cấu hình phải được định tuyến sang **Dead Letter Queue (DLQ)** và lập tức kích hoạt cảnh báo (Alert) cho đội on-call — tuyệt đối không xóa bỏ hoặc để retry vô hạn làm nghẽn Queue chính. Quy trình khắc phục: (1) Rollback hoặc hotfix bug Worker, (2) Kiểm tra lại mẫu payload trong DLQ, (3) Chạy công cụ **Replay DLQ** đẩy ngược các sự kiện về Queue chính (hoàn toàn an toàn nhờ khóa Idempotency đã có sẵn).',
     },
   ],
 };

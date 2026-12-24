@@ -22,23 +22,25 @@ export interface SuggestedCommand {
 
 export const LESSON_COMMANDS: Record<string, SuggestedCommand[]> = {
   'm0-01-setup': [
-    { cmd: 'node -v', tag: 'node -v', desc: 'Kiểm tra Node.js' },
-    { cmd: 'curl.exe --version', tag: 'curl.exe --version', desc: 'Kiểm tra curl thật' },
-    { cmd: 'where.exe node', tag: 'where.exe node', desc: 'Tìm vị trí trong PATH' },
+    { cmd: 'node -v; npm -v', tag: 'node -v', desc: 'Kiểm tra Node.js và npm' },
+    { cmd: 'where.exe node', tag: 'where.exe node', desc: 'Tìm vị trí node.exe trong PATH' },
+    { cmd: 'curl.exe --version', tag: 'curl.exe --version', desc: 'Kiểm tra curl.exe thật' },
     { cmd: 'curl --version', tag: '', desc: 'Thử bẫy alias curl' },
   ],
   'm0-02-devtools-network': [
+    { cmd: 'node measure.mjs vnexpress.net', tag: 'node measure.mjs', desc: 'Đo DNS, TCP, TLS, TTFB' },
     { cmd: 'curl.exe -I https://vnexpress.net', tag: 'curl.exe -I', desc: 'Xem Response Headers' },
-    { cmd: 'node measure.mjs vnexpress.net', tag: 'node measure.mjs', desc: 'Đo TTFB & tổng thời gian' },
   ],
   'm0-03-js-node': [
-    { cmd: 'node -v', tag: 'node -v', desc: 'Kiểm tra Node' },
     { cmd: 'node fetch-demo.mjs', tag: 'node fetch-demo.mjs', desc: 'Gọi API bằng fetch()' },
+    { cmd: 'node verify.mjs', tag: 'node verify.mjs', desc: 'Chạy kiểm thử Lab 0.3' },
+    { cmd: 'node -v', tag: 'node -v', desc: 'Kiểm tra Node' },
   ],
   'm0-04-git-docker': [
     { cmd: 'git --version', tag: 'git --version', desc: 'Kiểm tra Git' },
-    { cmd: 'docker run -p 6379:6379 redis', tag: 'docker run', desc: 'Bật container Redis' },
+    { cmd: 'docker run -p 6379:6379 redis', tag: 'docker run', desc: 'Bật container Redis #1' },
     { cmd: 'docker ps', tag: 'docker ps', desc: 'Xem container đang chạy' },
+    { cmd: 'docker run -p 6380:6379 redis', tag: 'docker run', desc: 'Bật container Redis #2 khác cổng Host' },
   ],
   'm1-01-internet-packets': [
     { cmd: 'ping 192.168.1.1', tag: 'ping', desc: 'Ping Router nhà' },

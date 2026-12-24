@@ -7,47 +7,78 @@ export const m8_01_microservices: Lesson = {
   code: '8.1',
   simulator: 'circuit-breaker',
   title: 'Monolith & Microservices giao tiếp',
-  subtitle: 'Hiểu rạch ròi gọi đồng bộ vs bất đồng bộ giữa các dịch vụ, 8 ngộ nhận kinh điển về hệ phân tán, hiệu ứng domino Cascading Failure và cách chặn đứng bằng Circuit Breaker.',
-  minutes: 18,
+  subtitle:
+    'Hiểu rạch ròi gọi hàm trong RAM (Modular Monolith) vs gọi qua mạng (Microservices), 8 ngộ nhận kinh điển về hệ phân tán, hiệu ứng domino Cascading Failure và bộ 4 lá chắn Timeout – Retry – Bulkhead – Circuit Breaker.',
+  minutes: 22,
   level: 'intermediate',
+  practicalGoal: {
+    goal: 'Biết cách đánh giá đúng lúc nào nên giữ Modular Monolith vs tách Microservices, đồng thời thiết kế đầy đủ lớp phòng thủ (Timeout, Retry + Jitter, Bulkhead, Circuit Breaker) để 1 dịch vụ phụ gặp lỗi không bao giờ đánh sập dây chuyền cả hệ thống.',
+    applications: [
+      {
+        situation: 'Gọi API giữa các dịch vụ nội bộ trong luồng Đặt hàng / Thanh toán trên Production',
+        howYouUseIt:
+          'Luôn cấu hình tường minh Connect Timeout, Read Timeout, tách Connection Pool (Bulkhead) và bọc Circuit Breaker kèm Fallback để một dịch vụ phụ bị treo không làm cạn Thread Pool của toàn bộ Backend.',
+      },
+      {
+        situation: 'Tham gia họp thiết kế hệ thống (Architecture Review) cho dự án mới của công ty hoặc startup',
+        howYouUseIt:
+          'Đưa ra lập luận dựa trên quy mô team, độ trễ mạng và chi phí vận hành để bảo vệ kiến trúc Modular Monolith sạch sẽ, tránh rơi vào bẫy Distributed Monolith tốn kém.',
+      },
+      {
+        situation: 'Ứng cứu sự cố Production (On-call Incident) khi hệ thống sập dây chuyền lúc cao điểm',
+        howYouUseIt:
+          'Nhận diện ngay dấu hiệu Cascading Failure và Retry Storm qua biểu đồ Thread Pool / Latency, bật cờ ngắt mạch thủ công (Manual Circuit Open) cho dịch vụ phụ đang nghẽn để cứu ngay luồng mua hàng sống còn.',
+      },
+    ],
+    usedBy: ['Backend Developer', 'System Architect', 'DevOps / SRE', 'Tech Lead'],
+  },
   outcomes: [
-    'Phân biệt bản chất Modular Monolith (gọi hàm trong RAM) vs Microservices (gọi qua mạng HTTP/gRPC/Queue)',
-    'Nắm vững 8 ngộ nhận về hệ thống phân tán (Fallacies of Distributed Computing) — đặc biệt là mạng không tin cậy và có độ trễ',
-    'Giải thích cơ chế lỗi dây chuyền (Cascading Failure) khi 1 dịch vụ phụ bị chậm làm cạn kiệt Thread Pool toàn hệ thống',
-    'Thiết kế lá chắn Circuit Breaker (Closed → Open → Half-Open), Timeout và Bulkhead bảo vệ Backend ↔ Backend',
+    'Phân biệt bản chất Modular Monolith (gọi hàm nội RAM ~10 nano-giây) vs Microservices (gọi qua mạng HTTP/gRPC/Queue kèm độ trễ và lỗi một phần)',
+    'Nắm vững 8 ngộ nhận về hệ thống phân tán (Fallacies of Distributed Computing) và vai trò của Service Discovery trong môi trường container động',
+    'Giải thích cơ chế lỗi dây chuyền (Cascading Failure) và bão thử lại (Retry Storm) khi 1 dịch vụ phụ bị chậm làm kẹt toàn bộ Thread Pool',
+    'Thiết kế bộ 4 lá chắn chuẩn Production: Timeout chặt, Retry có Exponential Backoff + Jitter, Bulkhead cô lập tài nguyên và Circuit Breaker (`Closed → Open → Half-Open`)',
   ],
   nodes: [
     { id: 'client', kind: 'browser', label: 'Client (Khách hàng)', sublabel: 'POST /checkout', x: 115, y: 230 },
-    { id: 'order', kind: 'server', label: 'Order Service', sublabel: 'Circuit Breaker + Timeout', x: 370, y: 230 },
-    { id: 'pay', kind: 'server', label: 'Payment Service', sublabel: 'Đồng bộ (gRPC/REST)', x: 660, y: 120 },
+    { id: 'discovery', kind: 'dns', label: 'Service Registry', sublabel: 'Consul / K8s DNS', x: 370, y: 100 },
+    { id: 'order', kind: 'server', label: 'Order Service', sublabel: 'Timeout + Circuit Breaker', x: 370, y: 230 },
+    { id: 'pay', kind: 'server', label: 'Payment Service', sublabel: 'Đồng bộ (gRPC / REST)', x: 660, y: 120 },
     { id: 'ship', kind: 'server', label: 'Shipping Service', sublabel: 'Đang treo 30s! (Chậm)', x: 660, y: 345 },
     { id: 'queue', kind: 'queue', label: 'Message Queue', sublabel: 'Giao tiếp bất đồng bộ', x: 865, y: 230 },
   ],
   edges: [
     { from: 'client', to: 'order', label: 'Đặt hàng' },
+    { from: 'order', to: 'discovery', label: 'Tra IP service động', dashed: true },
     { from: 'order', to: 'pay', label: '1. Trừ tiền (Sync)' },
     { from: 'order', to: 'ship', label: '2. Tính phí ship (Sync rủi ro!)' },
     { from: 'order', to: 'queue', label: 'Hoặc đẩy sự kiện Async', dashed: true },
   ],
   steps: [
     {
-      title: 'Monolith: Gọi hàm trong cùng 1 tiến trình RAM — nhanh 10 nano-giây và không bao giờ rớt mạng!',
+      title: 'Monolith: Mọi module chung 1 tiến trình RAM — gọi hàm chỉ tốn 10 nano-giây!',
       shortTitle: 'Monolith',
       phase: 'setup',
-      body: 'Trong kiến trúc **Monolith** (tất cả chạy chung 1 khối), hàm `order.create()` gọi thẳng `payment.charge()` trong cùng bộ nhớ RAM: mất **~0.00001 ms**, truyền thẳng object không cần JSON/Protobuf, và chỉ có 1 ACID Transaction duy nhất trên 1 Database.',
+      body: 'Khi dự án còn gọn, toàn bộ nghiệp vụ (`Order`, `Payment`, `Shipping`) nằm chung trong **1 ứng dụng duy nhất (Monolith)**. Khi khách bấm đặt hàng, hàm `order.create()` gọi thẳng `payment.charge()` trong cùng bộ nhớ RAM: mất khoảng **10 nano-giây**, truyền thẳng object không cần đóng gói JSON, không bao giờ rớt mạng và dùng chung 1 ACID Transaction của Database.',
+      callouts: [
+        {
+          kind: 'key',
+          title: 'Modular Monolith không phải là "code rác"!',
+          text: 'Một Monolith được chia thư mục và ranh giới module rõ ràng (**Modular Monolith**) chạy cực nhanh, dễ debug và dễ bảo trì gấp nhiều lần một hệ Microservices thiết kế vội.',
+        },
+      ],
       visibleNodes: ['client', 'order'],
       highlight: ['order'],
       packets: [
         { from: 'client', to: 'order', type: 'request', label: 'POST /checkout (gọi hàm nội RAM)' },
-        { from: 'order', to: 'client', type: 'response', label: '200 OK (Đơn giản, cực nhanh!)' },
+        { from: 'order', to: 'client', type: 'response', label: '200 OK (Nhanh, 1 ACID Transaction)' },
       ],
-      metrics: { 'Tốc độ gọi nội bộ': '~10 nano-giây', 'Độ phức tạp mạng': 'Bằng 0' },
+      metrics: { 'Tốc độ gọi nội bộ': '~10 nano-giây', 'Rủi ro rớt mạng nội bộ': '0%' },
     },
     {
-      title: 'Tách thành Microservices: Mỗi lời gọi hàm bỗng biến thành 1 cuộc gọi mạng đầy rủi ro!',
-      shortTitle: 'Gọi qua mạng',
+      title: 'Tách thành Microservices: Lời gọi hàm bỗng hóa thành cuộc gọi qua mạng!',
+      shortTitle: 'Tách service',
       phase: 'setup',
-      body: 'Khi tổ chức lớn lên (50+ kỹ sư) và tách thành **Microservices** (`Order`, `Payment`, `Shipping` chạy ở các máy chủ riêng), lời gọi hàm trở thành **gọi qua mạng (REST/gRPC)** — chậm hơn hàng trăm nghìn lần, có thể bị mất gói, timeout hoặc dịch vụ bên kia sập bất thình lình!',
+      body: 'Khi tổ chức phình to lên 50–100 kỹ sư, nhiều team cùng sửa chung 1 codebase bắt đầu giẫm chân nhau lúc deploy. Ta tách `Order`, `Payment`, `Shipping` ra các máy chủ / container độc lập (**Microservices**). Đổi lại, mỗi lời gọi hàm trong RAM trước kia giờ trở thành **cuộc gọi qua mạng (REST hoặc gRPC)**: phải đóng gói dữ liệu (Serialize), đi qua switch/router, rồi giải gói ở đầu bên kia!',
       visibleNodes: ['client', 'order', 'pay', 'ship'],
       highlight: ['order', 'pay', 'ship'],
       packets: [
@@ -55,301 +86,589 @@ export const m8_01_microservices: Lesson = {
         { from: 'order', to: 'pay', type: 'request', label: 'gRPC Charge()' },
         { from: 'order', to: 'ship', type: 'request', label: 'HTTP GET /shipping-fee' },
       ],
-      metrics: { 'Độ trễ mạng': '2–50 ms (chậm hơn 100.000×)', 'Lỗi một phần': 'Partial Failure luôn xảy ra' },
+      metrics: { 'Độ trễ mạng': '2–50 ms (chậm hơn ~100.000×)', 'Triển khai': 'Mỗi team deploy độc lập' },
     },
     {
-      title: 'Thảm họa Domino: Lỗi dây chuyền (Cascading Failure) khi 1 dịch vụ bị treo!',
-      shortTitle: 'Domino Sập',
+      title: 'Ngộ nhận #5: IP máy chủ đổi liên tục → Cần Service Discovery để tìm nhau',
+      shortTitle: 'Tìm địa chỉ',
+      phase: 'setup',
+      body: 'Trong Kubernetes hay AWS ECS, các bản sao (Pod/Container) của `Payment Service` liên tục tự tắt, khởi động lại hoặc nhân bản thêm khi đông khách — mỗi lần như vậy chúng nhận một **địa chỉ IP mới hoàn toàn**! Vì thế `Order` tuyệt đối không được gắn cứng IP mà phải hỏi **Service Registry / DNS nội bộ** (như Kubernetes DNS, Consul) để lấy danh sách IP đang khỏe mạnh.',
+      visibleNodes: ['order', 'discovery', 'pay', 'ship'],
+      highlight: ['discovery', 'order'],
+      packets: [
+        { from: 'order', to: 'discovery', type: 'dns', label: 'Tra IP của payment-svc?' },
+        { from: 'discovery', to: 'order', type: 'response', label: '10.24.1.8, 10.24.1.19 (Healthy)' },
+        { from: 'order', to: 'pay', type: 'request', label: 'Gọi tới IP khỏe mạnh' },
+      ],
+      metrics: { 'Địa chỉ IP': 'Động (Ephemeral)', 'Cơ chế tìm nhau': 'Service Discovery + Health Check' },
+    },
+    {
+      title: 'Sự thật tàn khốc của mạng: Lỗi một phần (Partial Failure) luôn xảy ra!',
+      shortTitle: 'Mạng chậm',
       phase: 'problem',
-      body: 'Giả sử `Shipping Service` gặp lỗi DB nên mất **30 giây** mới trả lời. Nếu `Order Service` gọi đồng bộ mà **không đặt Timeout**: 200 thread của `Order` nhanh chóng bị giữ kẹt chờ `Shipping` → `Order` hết sạch thread → **khách không đặt được đơn dù Payment vẫn khỏe mạnh** → sập lan toàn bộ hệ thống!',
+      body: 'Trong Monolith, hoặc cả tiến trình cùng sống hoặc cùng chết. Nhưng trong Microservices xuất hiện thứ đáng sợ hơn nhiều: **Partial Failure** — `Order` và `Payment` vẫn khỏe 100%, nhưng riêng `Shipping Service` bỗng bị khóa bảng Database nên mỗi request bị treo đúng **30 giây** mới trả lời (hoặc im bặt không hồi âm)!',
+      callouts: [
+        {
+          kind: 'myth',
+          title: 'Dịch vụ CHẬM còn nguy hiểm hơn dịch vụ CHẾT HẲN!',
+          text: 'Nếu `Shipping` tắt hẳn, TCP trả `Connection Refused` ngay trong 1 ms. Nhưng nếu nó treo 30 giây, mọi luồng đang gọi tới nó sẽ bị giữ chân bất động cho đến khi hết sạch tài nguyên!',
+        },
+      ],
+      visibleNodes: ['client', 'order', 'pay', 'ship'],
+      highlight: ['ship'],
+      packets: [
+        { from: 'order', to: 'pay', type: 'response', label: 'Payment OK (18 ms)' },
+        { from: 'order', to: 'ship', type: 'error', label: 'Shipping treo 30.000 ms...' },
+      ],
+      metrics: { 'Trạng thái Payment': 'Khỏe 100%', 'Trạng thái Shipping': 'Treo 30 giây!' },
+    },
+    {
+      title: 'Thảm họa Domino (Cascading Failure): 1 dịch vụ phụ đánh sập cả sàn!',
+      shortTitle: 'Domino sập',
+      phase: 'problem',
+      body: 'Giả sử `Order Service` có **200 Worker Thread** để phục vụ khách. Vì lập trình viên quên đặt Timeout khi gọi `Shipping`, mỗi khách đặt hàng lại giữ cứng 1 Thread chờ suốt 30 giây. Chỉ cần 200 khách bấm đặt hàng trong 10 giây là **200/200 Thread của `Order` bị khóa cứng** → khách mới vào nhận lỗi `503 Service Unavailable` → cả sàn thương mại ngừng bán dù `Payment` vẫn hoàn toàn khỏe mạnh!',
       visibleNodes: ['client', 'order', 'pay', 'ship'],
       highlight: ['order', 'ship'],
       packets: [
         { from: 'client', to: 'order', type: 'request', label: '500 khách cùng bấm Đặt hàng' },
-        { from: 'order', to: 'ship', type: 'error', label: 'Treo chờ 30s → Kẹt hết 200 threads!' },
+        { from: 'order', to: 'ship', type: 'error', label: 'Kẹt cứng 200/200 Threads!' },
         { from: 'order', to: 'client', type: 'error', label: '503 Order sập lây theo Shipping!' },
       ],
-      metrics: { 'Thread Pool Order': '200/200 bị khóa cứng', 'Thiệt hại': '1 service phụ đánh sập cả sàn' },
+      metrics: { 'Thread Pool Order': '200/200 bị khóa cứng', 'Thiệt hại': 'Sập dây chuyền toàn hệ thống' },
     },
     {
-      title: 'Lá chắn #1: Timeout chặt + Circuit Breaker (Cầu dao ngắt mạch tự động)',
-      shortTitle: 'Circuit Brk.',
+      title: 'Lá chắn #1 & #2: Timeout chặt + Bulkhead (Vách ngăn khoang tàu)',
+      shortTitle: 'Timeout & BH',
       phase: 'solution',
-      body: '**Circuit Breaker** hoạt động hệt cầu dao điện trong nhà: bình thường ở trạng thái **`Closed`** (cho đi qua). Khi thấy `Shipping` lỗi vượt ngưỡng (VD: >50% request lỗi trong 10s), cầu dao lập tức nhảy sang **`Open`**: chặn đứng mọi lời gọi sang `Shipping`, trả ngay phương án dự phòng (**Fallback**, VD phí ship mặc định 25k) trong **1 ms** thay vì chờ chết!',
+      body: 'Để chặn thảm họa domino, trước hết ta đặt **Timeout chặt** (VD: Connect 500 ms, Read 1.500 ms) để không bao giờ chờ vô hạn. Kế đến ta áp dụng **Bulkhead** (giống vách ngăn kín nước trên tàu thủy): cấp riêng tối đa **20 kết nối** cho `Shipping` và **150 kết nối** cho `Payment`. Nếu `Shipping` chậm, nó chỉ làm đầy đúng khoang 20 kết nối đó — 150 kết nối cho luồng thanh toán vẫn chạy phà phà!',
+      callouts: [
+        {
+          kind: 'good',
+          title: 'Quy tắc Retry an toàn',
+          text: 'Chỉ Retry các lỗi tạm thời (timeout/503) với **Exponential Backoff + Full Jitter** và chỉ Retry ở 1 tầng duy nhất để tránh khuếch đại thành **Retry Storm**!',
+        },
+      ],
+      visibleNodes: ['client', 'order', 'pay', 'ship'],
+      highlight: ['order', 'pay'],
+      packets: [
+        { from: 'order', to: 'pay', type: 'response', label: 'Khoang Payment (150 conn): OK!' },
+        { from: 'order', to: 'ship', type: 'lost', label: 'Khoang Shipping (20 conn): Cắt ở 1.5s' },
+      ],
+      metrics: { 'Read Timeout': '1.500 ms (thay vì ∞)', 'Bulkhead': 'Cô lập khoang tài nguyên' },
+    },
+    {
+      title: 'Lá chắn #3: Circuit Breaker bật OPEN — Ngắt mạch & Trả Fallback trong 1 ms!',
+      shortTitle: 'Circuit Open',
+      phase: 'solution',
+      body: 'Ngay cả khi đã đặt Timeout 1.5 giây, nếu `Shipping` đang chết hẳn thì bắt hàng nghìn khách chờ uổng 1.5 giây vẫn vừa chậm vừa giáng thêm tải lên `Shipping`. **Circuit Breaker** (cầu dao điện) giải quyết triệt để: khi thấy tỉ lệ lỗi vượt ngưỡng (VD: >50% trong 20 request), cầu dao nhảy từ **`Closed`** sang **`Open`** — chặn đứng lời gọi ra ngoài và trả ngay **Fallback** (phí ship tiêu chuẩn 25.000đ) trong **1 ms**!',
+      callouts: [
+        {
+          kind: 'changed',
+          title: 'Fail-Fast cứu cả hai phía!',
+          text: 'Trạng thái `OPEN` vừa giúp khách hàng nhận phản hồi tức thì (1 ms), vừa cho `Shipping Service` khoảng thở yên tĩnh để hồi phục thay vì bị dội bom request liên tục.',
+        },
+      ],
       visibleNodes: ['client', 'order', 'ship'],
       highlight: ['order'],
       packets: [
         { from: 'client', to: 'order', type: 'request', label: 'POST /checkout' },
-        { from: 'order', to: 'ship', type: 'lost', label: 'Cầu dao OPEN — Ngắt không gọi!' },
-        { from: 'order', to: 'client', type: 'response', label: '200 OK (Fallback phí ship chuẩn)' },
+        { from: 'order', to: 'ship', type: 'lost', label: 'Cầu dao OPEN — Không gửi gói!' },
+        { from: 'order', to: 'client', type: 'response', label: '200 OK (Fallback phí ship 25k)' },
       ],
-      metrics: { 'Trạng thái': 'CLOSED → OPEN → HALF-OPEN', 'Thời gian phản hồi': '1 ms (Fail-Fast!)' },
+      metrics: { 'Trạng thái cầu dao': 'OPEN (Đang ngắt mạch)', 'Độ trễ phản hồi': '~1 ms (Fail-Fast!)' },
     },
     {
-      title: 'Phục hồi tự động: Trạng thái Half-Open & Tách luồng bất đồng bộ (Async)',
+      title: 'Tự động hồi phục: Trạng thái Half-Open thả request thăm dò',
       shortTitle: 'Half-Open',
       phase: 'solution',
-      body: 'Sau 30 giây nghỉ nguội, cầu dao tự chuyển sang **`Half-Open`**: thả thử 3 request thăm dò sang `Shipping`. Nếu cả 3 đều OK → đóng cầu dao lại (**`Closed`**) phục hồi bình thường! Song song đó, những việc không cần kết quả ngay (gửi email, tạo vận đơn, cộng điểm) hãy tách sang **giao tiếp bất đồng bộ qua Message Queue** để cắt đứt sự phụ thuộc trực tiếp!',
-      visibleNodes: ['client', 'order', 'pay', 'ship', 'queue'],
-      highlight: ['order', 'queue'],
+      body: 'Cầu dao không thể ngắt mãi mãi. Sau khoảng thời gian nghỉ nguội (**Cooldown**, VD: 30 giây), Circuit Breaker tự chuyển sang **`Half-Open`**: chỉ cho phép lọt qua **3 request thăm dò** sang `Shipping`. Nếu cả 3 đều thành công → đóng cầu dao lại (**`Closed`**) đón 100% lưu lượng! Nếu vẫn lỗi → lập tức quay lại **`Open`** thêm 30 giây nữa.',
+      visibleNodes: ['order', 'ship'],
+      highlight: ['order', 'ship'],
       packets: [
-        { from: 'order', to: 'ship', type: 'syn', label: 'Half-Open: Thử 3 req → OK!' },
-        { from: 'order', to: 'queue', type: 'event', label: 'OrderCreated (Async không chờ)' },
-        { from: 'order', to: 'client', type: 'response', label: 'Đặt hàng thành công tức thì!' },
+        { from: 'order', to: 'ship', type: 'syn', label: 'Half-Open: Thả thử 3 req...' },
+        { from: 'ship', to: 'order', type: 'response', label: '3/3 OK → Đóng mạch CLOSED!' },
       ],
-      metrics: { 'Đồng bộ (Sync)': 'Chỉ cho việc cần kết quả ngay', 'Bất đồng bộ (Async)': 'Tách rời & chịu lỗi cực tốt' },
+      metrics: { 'Vòng đời cầu dao': 'CLOSED → OPEN → HALF-OPEN', 'Hồi phục': 'Tự động, không sốc tải' },
     },
     {
-      title: 'Tổng kết: Đừng chạy theo Microservices khi chưa cần — và luôn thiết kế để chịu lỗi!',
-      shortTitle: 'Tóm tắt',
+      title: 'Tổng kết: Kết hợp Sync có lá chắn & Async qua Queue — và nhớ "Monolith First"!',
+      shortTitle: 'Sync & Async',
       phase: 'recap',
-      body: 'Nguyên tắc vàng của Martin Fowler: **Monolith First** (xây Modular Monolith sạch sẽ trước, chỉ tách Microservice khi quy mô team và yêu cầu scale thực sự đòi hỏi). Khi đã tách, mọi cuộc gọi Backend ↔ Backend đều bắt buộc có **Timeout, Retry (có giới hạn + Backoff), Circuit Breaker và Bulkhead**!',
+      body: 'Thiết kế giao tiếp chuẩn mực chia làm 2 đường rõ ràng: việc **bắt buộc có kết quả ngay** (như `Payment`) gọi đồng bộ (**Sync**) có đủ Timeout + Bulkhead + Circuit Breaker; việc **không cần chờ ngay** (gửi email, tạo vận đơn, tích điểm) đẩy bất đồng bộ (**Async**) qua **Message Queue** để cắt đứt hoàn toàn sự phụ thuộc! Và nhớ lời Martin Fowler: hãy bắt đầu bằng **Modular Monolith** cho đến khi thực sự cần tách.',
+      callouts: [
+        {
+          kind: 'key',
+          title: 'Design for Failure',
+          text: 'Ở quy mô phân tán, câu hỏi không phải là "Liệu dịch vụ kia có lỗi không?" mà là "Khi nó lỗi lúc 2 giờ sáng, hệ thống của ta sẽ phản ứng thế nào để khách vẫn mua được hàng?"',
+        },
+      ],
       visibleNodes: ['client', 'order', 'pay', 'queue'],
       highlight: ['order', 'pay', 'queue'],
       packets: [
-        { from: 'order', to: 'pay', type: 'request', label: 'Sync có Timeout + Circuit Breaker' },
-        { from: 'order', to: 'queue', type: 'event', label: 'Async cho tác vụ phụ' },
+        { from: 'order', to: 'pay', type: 'request', label: 'Sync: Timeout + Circuit Breaker' },
+        { from: 'order', to: 'queue', type: 'event', label: 'Async: OrderPaid (không chặn)' },
+        { from: 'order', to: 'client', type: 'response', label: '200 OK ổn định 99.99%' },
       ],
-      metrics: { 'Quy tắc': 'Design for Failure', 'Kiến trúc khởi đầu': 'Modular Monolith' },
+      metrics: { 'Kiến trúc khởi đầu': 'Modular Monolith', 'Tư duy cốt lõi': 'Design for Failure' },
     },
   ],
   theory: {
     intro:
-      'Chuyển từ Monolith sang Microservices không tự nhiên làm phần mềm chạy nhanh hơn — ngược lại, nó đổi những lời gọi hàm đơn giản trong RAM lấy các cuộc gọi mạng phức tạp xuyên qua hàng loạt nút trung gian. Hiểu rõ quy luật khắc nghiệt của **hệ thống phân tán** là ranh giới giữa kỹ sư bình thường và kiến trúc sư hệ thống.',
+      'Nhiều người lầm tưởng tách phần mềm từ Monolith sang Microservices sẽ tự động giúp hệ thống "chạy nhanh hơn và hiện đại hơn". Thực tế hoàn toàn ngược lại: bạn đang đánh đổi lời gọi hàm siêu tốc trong bộ nhớ RAM lấy những cuộc gọi mạng đầy rủi ro xuyên qua hàng loạt nút trung gian. Hiểu thấu các quy luật khắc nghiệt của **hệ thống phân tán** là cột mốc chuyển mình từ lập trình viên tính năng sang kiến trúc sư hệ thống.',
     beginnerAnalogy: {
-      headline: 'Monolith là "Quán ăn gia đình 1 căn bếp", còn Microservices là "Chuỗi nhà hàng có bếp trung tâm & shipper riêng" — và Circuit Breaker chính là "Cầu dao chống cháy cả tòa nhà"!',
+      headline:
+        'Monolith là "Quán ăn gia đình 1 gian bếp", Microservices là "Chuỗi bếp trung tâm liên lạc qua bộ đàm" — và Circuit Breaker chính là "Cầu dao chống cháy cả tòa nhà"!',
       story:
-        '- **Monolith**: Bếp trưởng, phụ bếp, thu ngân cùng đứng trong **1 gian phòng** — hô 1 tiếng là truyền đĩa ngay lập tức (nhanh, ít sai sót). Nhưng khi quán đông lên 100 đầu bếp, mọi người va vào nhau không cựa quậy nổi!\n- **Microservices**: Tách riêng Bếp phở, Quầy nước, Bộ phận giao hàng sang các phòng độc lập. Mỗi phòng tự tuyển người, tự mở rộng khi đông khách — nhưng giờ phải gọi bộ đàm / chuyển khay qua hành lang (**gọi qua mạng**): bộ đàm có thể nhiễu sóng, người giao khay có thể kẹt thang máy!\n- **Cascading Failure (Domino)**: Một hôm quầy tráng miệng bị hỏng máy làm kem mất 30 phút. Nếu tất cả phục vụ bàn chính đều đứng chôn chân trước quầy kem chờ đợi không chịu phục vụ món phở → toàn bộ nhà hàng đứng hình!\n- **Circuit Breaker (Cầu dao)**: Quản lý thấy quầy kem trục trặc quá 5 đơn liên tiếp liền treo ngay biển *"Tạm ngừng kem 15 phút, tặng trái cây thay thế"* (**Open + Fallback**). Khách ăn phở vẫn ra món vèo vèo không ai bị ảnh hưởng!',
+        '- **Modular Monolith**: Đầu bếp phở, người pha nước và thu ngân đứng gọn trong **1 căn bếp rộng** chia khu vực ngăn nắp. Hô 1 tiếng là truyền đĩa ngay lập tức (~nhanh như gọi hàm trong RAM), cực ít sai sót và không tốn tiền thuê xe chở đồ giữa các phòng.\n- **Microservices**: Khi quán lớn thành tập đoàn 200 đầu bếp, họ tách Bếp chính, Quầy tráng miệng và Kho giao hàng sang **3 tòa nhà riêng biệt**. Mỗi tòa tự tuyển người, tự mở rộng khi đông khách — nhưng giờ phải gọi bộ đàm và chuyển khay qua đường phố (**gọi qua mạng**): bộ đàm có thể nhiễu sóng, đường có thể tắc!\n- **Cascading Failure (Domino)**: Một trưa nắng, quầy kem ở tòa nhà B hỏng máy làm kem khiến mỗi ly chờ 30 phút. Nếu toàn bộ 200 nhân viên phục vụ bàn ở tòa nhà A đều đứng chôn chân trước quầy kem chờ đợi không quay lại bưng phở → cả nhà hàng tê liệt hoàn toàn!\n- **Bulkhead & Circuit Breaker**: Quản lý lập tức quy định chỉ cử tối đa 10 nhân viên phụ trách quầy kem (**Bulkhead**), và thấy quầy kem trục trặc quá 5 đơn liên tiếp liền treo ngay biển *"Tạm ngừng kem 15 phút, tặng trái cây thay thế"* (**Circuit Breaker OPEN + Fallback**). Khách ăn phở vẫn ra món vèo vèo không ai bị ảnh hưởng!',
       mapping: [
-        { realLife: 'Đầu bếp hô trực tiếp với phụ bếp trong 1 phòng', techConcept: 'In-process Call (Monolith)', meaning: 'Gọi hàm trong RAM: siêu nhanh, không bao giờ rớt mạng.' },
-        { realLife: 'Gọi bộ đàm chờ phòng khác trả lời mới làm tiếp', techConcept: 'Synchronous RPC (REST / gRPC)', meaning: 'Đơn giản nhưng tạo phụ thuộc chặt về thời gian sống (Temporal Coupling).' },
-        { realLife: 'Viết phiếu đặt vào khay chờ phòng sau tự lấy làm dần', techConcept: 'Asynchronous Messaging (Queue)', meaning: 'Cắt đứt sự chờ đợi trực tiếp, hấp thụ tải đột biến tốt.' },
-        { realLife: 'Treo biển tạm ngừng món hỏng để không ùn tắc cả quán', techConcept: 'Circuit Breaker (`Closed`/`Open`/`Half-Open`)', meaning: 'Ngắt gọi dịch vụ đang bệnh, trả Fallback ngay lập tức để cứu cả hệ thống.' },
+        {
+          realLife: 'Đầu bếp hô trực tiếp và truyền đĩa trong cùng 1 phòng',
+          techConcept: 'In-process Function Call (Monolith)',
+          meaning: 'Gọi hàm trong RAM: tốc độ ~10 nano-giây, không tốn chi phí mạng và không bao giờ mất gói.',
+        },
+        {
+          realLife: 'Gọi điện qua tòa nhà khác chờ bên kia làm xong mới bước tiếp',
+          techConcept: 'Synchronous RPC (REST / gRPC)',
+          meaning: 'Đơn giản dễ hiểu nhưng tạo ghép nối chặt theo thời gian (Temporal Coupling) và chịu độ trễ mạng.',
+        },
+        {
+          realLife: 'Gọi tổng đài hỏi xem hôm nay quầy kem chuyển sang phòng số mấy',
+          techConcept: 'Service Discovery (K8s DNS / Consul)',
+          meaning: 'Tự động tìm địa chỉ IP đang khỏe mạnh của các container luôn thay đổi.',
+        },
+        {
+          realLife: 'Chỉ cử tối đa 10 người đứng đợi quầy kem, 190 người kia lo bưng phở',
+          techConcept: 'Bulkhead Pattern (Vách ngăn khoang tàu)',
+          meaning: 'Cô lập Thread Pool / Connection Pool riêng cho từng dịch vụ phụ để 1 nơi chậm không hút cạn tài nguyên chung.',
+        },
+        {
+          realLife: 'Treo biển tạm ngừng món hỏng và tặng trái cây thay thế ngay lập tức',
+          techConcept: 'Circuit Breaker (`Closed` / `Open` / `Half-Open`)',
+          meaning: 'Ngắt lời gọi tới dịch vụ đang bệnh, trả Fallback trong 1 ms và tự thăm dò hồi phục sau cooldown.',
+        },
       ],
     },
     sections: [
       {
-        heading: '8 Ngộ nhận kinh điển về Hệ phân tán (Fallacies of Distributed Computing)',
+        heading: '1. Modular Monolith vs Microservices: Sự đánh đổi thực sự là gì?',
         paragraphs: [
-          'Được L. Peter Deutsch và các kỹ sư Sun Microsystems đúc kết từ năm 1994 nhưng đến nay hàng nghìn hệ thống Microservices vẫn sập đúng vì vi phạm 8 điều tưởng như "hiển nhiên" này:',
+          'Microservices sinh ra để giải quyết bài toán **mở rộng tổ chức (Organizational Scaling)** và **mở rộng độc lập phần nóng (Independent Scaling)** — KHÔNG phải để làm một request đơn lẻ chạy nhanh hơn. Khi tách 1 khối Monolith ra thành 10 Microservices, bạn đổi sự đơn giản của lập trình nội bộ lấy hàng loạt bài toán mạng khó nhằn:',
         ],
         table: {
-          headers: ['#', 'Ngộ nhận nguy hiểm (Tưởng là thật)', 'Thực tế tàn khốc trên Production'],
+          headers: ['Tiêu chí', 'Modular Monolith', 'Microservices'],
           rows: [
-            ['1', 'Mạng luôn đáng tin cậy (Network is reliable)', 'Switch hỏng, cáp đứt, DNS lag, gói tin rớt — mọi cuộc gọi mạng đều CÓ THỂ thất bại!'],
-            ['2', 'Độ trễ bằng 0 (Latency is zero)', 'Gọi 10 Microservice nối tiếp × 30 ms = 300 ms chưa kể thời gian DB & Serialization!'],
-            ['3', 'Băng thông vô hạn (Bandwidth is infinite)', 'Truyền JSON béo phì hàng chục MB giữa các service gây nghẽn card mạng & tốn CPU parse JSON.'],
-            ['4', 'Mạng nội bộ luôn an toàn (Network is secure)', 'Zero-Trust: 1 container bị hack là kẻ tấn công dò ngang sang toàn bộ service nội bộ nếu không mã hóa/xác thực (mTLS).'],
-            ['5', 'Cấu trúc mạng không đổi (Topology doesn\'t change)', 'Container/Pod Kubernetes chết và sinh mới với IP khác liên tục → bắt buộc có Service Discovery.'],
-            ['6', 'Chỉ có 1 quản trị viên duy nhất', 'Nhiều team triển khai độc lập phiên bản mới cũ lẫn lộn → API phải luôn tương thích ngược (Backward Compatible).'],
-            ['7', 'Chi phí vận chuyển bằng 0', 'Đóng gói (Serialize/Deserialize JSON), mã hóa TLS và lưu lượng Cross-AZ trên AWS đều tốn CPU và tiền thật!'],
-            ['8', 'Mạng đồng nhất', 'Hạ tầng gồm đủ ngôn ngữ (Go, Java, Node, Python), hệ điều hành và chất lượng mạng khác nhau.'],
+            ['Cách các module gọi nhau', 'Gọi hàm trong cùng RAM (~10 ns)', 'Gọi qua mạng HTTP/gRPC/Queue (2–50 ms)'],
+            ['Tính toàn vẹn dữ liệu', '1 Database, 1 ACID Transaction đơn giản', 'Database-per-Service → cần Saga / Outbox (Eventual Consistency)'],
+            ['Độ phức tạp triển khai & Debug', 'Thấp: 1 file build, 1 log tập trung, dễ trace', 'Cao: K8s, Service Discovery, Distributed Tracing (OpenTelemetry), CI/CD cho hàng chục repo'],
+            ['Mở rộng quy mô (Scaling)', 'Phải nhân bản cả khối (Scale toàn bộ app)', 'Scale riêng dịch vụ nóng (VD: 50 pod Search, chỉ 2 pod Billing)'],
+            ['Tự chủ của đội ngũ', 'Team > 30–50 người dễ xung đột code & lịch deploy', 'Mỗi team 5–8 người tự chọn công nghệ và deploy độc lập nhiều lần/ngày'],
           ],
         },
       },
       {
-        heading: 'Vòng đời 3 trạng thái của Circuit Breaker (Cầu dao ngắt mạch)',
+        heading: '2. 8 Ngộ nhận kinh điển về Hệ phân tán (Fallacies of Distributed Computing)',
         paragraphs: [
-          'Biểu đồ máy trạng thái (State Machine) giúp bạn nắm chắc cách một Circuit Breaker (như Resilience4j, Opossum, Envoy Outlier Detection) bảo vệ hệ thống và tự động hồi phục:',
+          'Được L. Peter Deutsch và các kỹ sư Sun Microsystems đúc kết từ năm 1994, nhưng hơn 30 năm sau hàng nghìn hệ thống Microservices hiện đại vẫn sập đúng vì lập trình viên ngầm tin vào 8 điều "tưởng như hiển nhiên" này:',
+        ],
+        table: {
+          headers: ['#', 'Ngộ nhận nguy hiểm', 'Thực tế tàn khốc trên Production'],
+          rows: [
+            ['1', 'Mạng luôn đáng tin cậy', 'Switch hỏng, cáp quang biển đứt, DNS chập chờn, gói tin rớt — mọi lời gọi mạng đều CÓ THỂ thất bại!'],
+            ['2', 'Độ trễ bằng 0', 'Gọi nối tiếp 8 Microservices × 30 ms = 240 ms chỉ riêng tiền đi đường, chưa tính query DB & parse JSON!'],
+            ['3', 'Băng thông vô hạn', 'Gửi payload JSON 5 MB lặp lại hàng nghìn lần/giây làm nghẽn card mạng và đốt sạch CPU đóng gói.'],
+            ['4', 'Mạng nội bộ luôn an toàn', 'Zero-Trust: chỉ cần 1 container bị lộ lỗ hổng là kẻ tấn công quét ngang toàn bộ mạng nội bộ nếu thiếu mTLS/Auth.'],
+            ['5', 'Cấu trúc mạng không đổi', 'Pod Kubernetes chết và sinh mới với IP khác liên tục → bắt buộc có Service Discovery & Health Check.'],
+            ['6', 'Chỉ có 1 quản trị viên', 'Nhiều team tự deploy phiên bản mới/cũ song song → mọi API & Event phải tương thích ngược (Backward Compatible).'],
+            ['7', 'Chi phí vận chuyển bằng 0', 'Serialize JSON/Protobuf, bắt tay TLS và lưu lượng truyền qua lại giữa các Availability Zone trên AWS đều tốn CPU và tiền thật!'],
+            ['8', 'Mạng đồng nhất', 'Hạ tầng pha trộn nhiều ngôn ngữ (Go, Java, Node.js, Python), hệ điều hành và chất lượng đường truyền khác nhau.'],
+          ],
+        },
+      },
+      {
+        heading: '3. Service Discovery & Giao tiếp nội bộ: REST/JSON vs gRPC/Protobuf',
+        paragraphs: [
+          'Khi các Microservices chạy trong container với IP thay đổi liên tục, ta cần cơ chế **Service Discovery** (như Kubernetes CoreDNS + Service LoadBalancer hoặc Consul) để `Order Service` chỉ cần gọi tên logic `http://payment-svc:8080` mà không quan tâm phía sau đang có 2 hay 20 Pod đang chạy.',
+          'Về giao thức đồng bộ giữa các Backend với nhau, ngoài **REST/JSON** dễ đọc dễ debug, các hệ thống lớn thường chuộng **gRPC** vì nó chạy trên **HTTP/2** (ghép kênh multiplexing nhiều request trên 1 kết nối TCP) và mã hóa nhị phân **Protocol Buffers (Protobuf)** nhỏ hơn 3–5×, parse nhanh hơn 5–10× so với JSON, đồng thời ép chặt hợp đồng dữ liệu (`.proto`) giữa các team khác ngôn ngữ. Trong môi trường Zero-Trust, các cuộc gọi nội bộ này còn được bọc **mTLS** (xác thực chứng chỉ 2 chiều qua Service Mesh như Istio/Envoy).',
         ],
         code: {
           language: 'text',
-          caption: 'Máy trạng thái Circuit Breaker: Closed ↔ Open ↔ Half-Open',
-          content: `          Tỉ lệ lỗi > 50% (trong 20 req gần nhất)
-    ┌──────────────────────────────────────────────────┐
-    │                                                  ▼
-┌────────┐                                        ┌────────┐
-│ CLOSED │  (Bình thường: cho request đi qua)     │  OPEN  │ (Ngắt mạch!
-└────────┘                                        └────────┘  Trả Fallback
-    ▲                                                  │      ngay trong 1ms)
-    │                                                  │
-    │ 3/3 req thử                                      │ Sau thời gian nghỉ
-    │ thành công                                       │ (Cooldown: 30 giây)
-    │                                                  ▼
-    │                                            ┌───────────┐
-    └────────────────────────────────────────────│ HALF-OPEN │
-                     Có 1 req thử thất bại       └───────────┘
-         ◄─────────────────────────────────────────────┘ (Quay lại OPEN ngay!)`,
+          caption: 'Sơ đồ Service Discovery (Kubernetes DNS) & gọi nội bộ có mTLS + Bulkhead',
+          content: `Order Pod (10.24.0.5)
+  │  1. DNS Lookup: payment-svc.prod.svc.cluster.local
+  ▼
+[Kubernetes CoreDNS / Service Registry]
+  │  2. Trả Virtual IP (ClusterIP) trỏ tới các Pod đang pass Readiness Probe:
+  │     • 10.24.1.12 (Healthy)   • 10.24.1.19 (Healthy)   ✗ 10.24.1.25 (Unhealthy - loại bỏ!)
+  ▼
+Order HTTP/gRPC Client (Bulkhead Pool: max 100 conn, Connect 500ms, Read 2000ms)
+  │  3. Gọi gRPC Charge(orderId, amount) qua đường hầm mTLS (HTTP/2)
+  ▼
+Payment Pod (10.24.1.12) → Trả ChargeResponse { status: "OK" } trong 14 ms`,
         },
+      },
+      {
+        heading: '4. Bộ 4 lá chắn chống Cascading Failure: Timeout, Retry, Bulkhead & Circuit Breaker',
+        paragraphs: [
+          'Tại sao một chuỗi gồm 4 dịch vụ gọi đồng bộ nối tiếp (`A → B → C → D`) lại mong manh đến vậy? Theo xác suất độc lập, nếu mỗi dịch vụ có độ sẵn sàng (Availability) là `99%`, thì độ sẵn sàng tổng thể của chuỗi 4 dịch vụ tụt xuống chỉ còn `0.99⁴ ≈ 96.06%` — tức mất tới hơn **14 ngày gián đoạn mỗi năm**! Do đó, mọi cuộc gọi mạng đồng bộ bắt buộc phải trang bị đủ 4 lớp bảo vệ:',
+        ],
+        bullets: [
+          '**Timeout chặt (Connect + Read Timeout)**: Không bao giờ dùng timeout mặc định vô hạn. Đặt giới hạn thời gian rõ ràng và đảm bảo **Timeout Budget** (thời gian còn lại ở tầng sau phải nhỏ hơn tầng trước).',
+          '**Retry có kiểm soát (Exponential Backoff + Full Jitter)**: Chỉ retry lỗi tạm thời (503, network timeout) cho thao tác Idempotent; tăng dần thời gian nghỉ (`100ms → 200ms → 400ms`) cộng thêm số ngẫu nhiên (Jitter) để tránh hàng nghìn máy gọi dồn vào đúng 1 tích tắc.',
+          '**Bulkhead (Vách ngăn khoang tàu)**: Tách riêng Thread Pool / Connection Pool hoặc Semaphore cho từng dịch vụ downstream để 1 dịch vụ chậm không thể ăn sạch tài nguyên của toàn bộ tiến trình.',
+          '**Circuit Breaker (Cầu dao ngắt mạch)**: Giám sát tỉ lệ lỗi trong cửa sổ trượt (Sliding Window). Vượt ngưỡng thì mở cầu dao (`OPEN`) trả Fallback ngay trong 1 ms, sau thời gian nghỉ chuyển sang `HALF-OPEN` thả vài request thăm dò trước khi đóng lại (`CLOSED`).',
+        ],
+        code: {
+          language: 'text',
+          caption: 'Máy trạng thái Circuit Breaker: Closed ↔ Open ↔ Half-Open (Resilience4j / Opossum / Envoy)',
+          content: `          Tỉ lệ lỗi > 50% (trong cửa sổ 20 request gần nhất)
+    ┌──────────────────────────────────────────────────────────┐
+    │                                                          ▼
+┌────────┐                                                ┌────────┐
+│ CLOSED │  (Bình thường: cho mọi request đi qua)         │  OPEN  │ (Ngắt mạch!
+└────────┘                                                └────────┘  Trả Fallback
+    ▲                                                          │      ngay trong 1ms)
+    │                                                          │
+    │ 3/3 request thử                                          │ Hết thời gian nghỉ
+    │ đều thành công                                           │ (Cooldown: 30 giây)
+    │                                                          ▼
+    │                                                    ┌───────────┐
+    └────────────────────────────────────────────────────│ HALF-OPEN │
+                     Chỉ cần 1 request thử thất bại      └───────────┘
+         ◄─────────────────────────────────────────────────────┘ (Quay lại OPEN ngay!)`,
+        },
+      },
+      {
+        heading: '5. Nguyên tắc "Monolith First" — Khi nào thực sự nên tách Microservices?',
+        paragraphs: [
+          'Martin Fowler đúc kết từ hàng trăm dự án thất bại: hầu như mọi hệ thống Microservices thành công trên thế giới đều bắt đầu từ một **Monolith hoạt động tốt**, rồi chỉ tách dần từng phần khi hiểu rõ ranh giới nghiệp vụ (Domain Boundary) và gặp nỗi đau thật sự. Tách Microservices ngay ngày đầu khi sản phẩm chưa tìm ra Product-Market Fit sẽ khiến bạn đốt 70% thời gian vào YAML, mạng và sửa lỗi phân tán thay vì làm tính năng cho khách hàng.',
+          'Bạn chỉ nên cân nhắc tách một module thành Microservice riêng khi thỏa mãn ít nhất một trong các điều kiện: (1) Tổ chức đã lớn (> 30–50 kỹ sư) và các team liên tục tắc nghẽn vì phải chờ nhau merge/deploy; (2) Một thành phần có nhu cầu phần cứng/scale cực kỳ khác biệt (VD: dịch vụ nén video cần GPU, dịch vụ tìm kiếm cần cực nhiều RAM trong khi phần còn lại rất nhẹ); hoặc (3) Yêu cầu cô lập bảo mật / tuân thủ pháp lý khắt khe (như phân vùng xử lý thẻ PCI-DSS).',
+        ],
       },
     ],
     edgeCases: [
       {
-        title: 'Bão thử lại (Retry Storm) — Thuốc chữa biến thành thuốc độc!',
-        scenario: 'Chuỗi 3 service gọi nối tiếp nhau `A → B → C`. Mỗi tầng đều đặt chính sách `Retry = 3 lần` khi thấy chậm/lỗi. Khi `C` chỉ hơi quá tải một chút…',
-        impact: '1 request từ khách tạo ra `3` lần gọi ở B, mỗi lần lại sinh `3` lần ở C → `3 × 3 × 3 = 27×` lượng traffic nhân cấp số nhân, biến một cú lag nhỏ thành cơn sóng DDoS nội bộ đánh sập hoàn toàn `C`!',
-        mitigation: 'Chỉ Retry ở **1 tầng hợp lý** (tránh nhân tầng), dùng **Exponential Backoff + Full Jitter** (tránh gọi dồn cùng tích tắc), đặt **Retry Budget** (tối đa 10% tổng traffic được retry) và kết hợp **Circuit Breaker**!',
+        title: 'Bão thử lại (Retry Storm) — Thuốc chữa biến thành liều thuốc độc DDoS nội bộ!',
+        scenario:
+          'Chuỗi 3 service gọi nối tiếp nhau `Gateway → Order → Inventory → DB`. Cả 3 tầng đều đặt `Retry = 3 lần` khi thấy chậm/lỗi. Một lúc cao điểm, `Inventory` hơi quá tải nhẹ nên 15% request bị timeout.',
+        impact:
+          '1 request từ khách bị khuếch đại thành `3 × 3 × 3 = 27` request dội xuống `Inventory` — biến một cú lag nhỏ thành cơn sóng DDoS nội bộ đánh sập hoàn toàn dịch vụ đang hấp hối!',
+        mitigation:
+          'Chỉ đặt Retry ở **1 tầng hợp lý** (thường là tầng gần gốc lỗi hoặc tầng biên), áp dụng **Exponential Backoff + Full Jitter**, đặt **Retry Budget** (tối đa 10% tổng lưu lượng được phép retry) và kết hợp **Circuit Breaker**.',
       },
       {
         title: 'Bẫy Distributed Monolith (Khối đơn thể phân tán — Tệ nhất cả hai thế giới!)',
-        scenario: 'Tách thành 15 Microservices nhưng tất cả cùng dùng chung 1 Database, và mỗi khi sửa 1 cột phải deploy đồng loạt cả 8 service cùng lúc mới chạy được.',
-        impact: 'Mất sạch sự đơn giản & tốc độ của Monolith, lại lãnh đủ 100% độ trễ mạng, lỗi phân tán và chi phí vận hành của Microservices!',
-        mitigation: 'Mỗi Microservice phải sở hữu **Database riêng** (Database-per-Service), giao tiếp qua Contract API/Event tương thích ngược và có thể **deploy hoàn toàn độc lập**.',
+        scenario:
+          'Công ty tách thành 18 Microservices nhưng tất cả cùng kết nối chung vào 1 Database lớn, dùng chung thư viện model nội bộ, và mỗi lần đổi 1 cột phải deploy đồng loạt cả 9 service cùng lúc mới chạy được.',
+        impact:
+          'Mất sạch sự đơn giản & tốc độ gọi RAM của Monolith, nhưng lại lãnh đủ 100% độ trễ mạng, lỗi phân tán và gánh nặng vận hành của Microservices!',
+        mitigation:
+          'Mỗi Microservice bắt buộc sở hữu **Database riêng** (Database-per-Service), chỉ giao tiếp qua Contract API / Event tương thích ngược và phải **deploy hoàn toàn độc lập**.',
+      },
+      {
+        title: 'Timeout đặt ngược chiều (Inner Timeout dài hơn Outer Timeout)',
+        scenario:
+          'API Gateway đặt Timeout là `3 giây`, nhưng `Order Service` đặt Timeout gọi `Payment` là `15 giây`. Khi `Payment` chậm 10 giây, Gateway đã cắt kết nối trả lỗi `504` cho khách ở giây thứ 3.',
+        impact:
+          'Khách thấy báo lỗi nên bấm thanh toán lại, trong khi `Order` vẫn vô tư chờ tới giây thứ 10 và hoàn tất trừ tiền lần 1 → vừa lãng phí CPU xử lý công việc vô ích (Zombie Request), vừa có nguy cơ trừ tiền 2 lần!',
+        mitigation:
+          'Truyền **Deadline / Remaining Timeout Budget** qua header (như `grpc-timeout`) để các dịch vụ phía sau tự hủy ngay (Context Cancellation) khi thời gian tổng của request đã hết.',
+      },
+      {
+        title: 'Sốc tải khi Circuit Breaker vừa đóng lại (Thundering Herd after Recovery)',
+        scenario:
+          'Sau 30 giây ở trạng thái `OPEN`, nếu một Circuit Breaker ngây thơ mở toang 100% lưu lượng (5.000 req/s) ngay lập tức vào một dịch vụ vừa khởi động lại (cache còn lạnh, JVM chưa warm-up)...',
+        impact:
+          'Dịch vụ vừa sống dậy lập tức ngộp thở và chết lại ngay trong 2 giây, tạo vòng lặp bật/tắt liên tục (**Flapping**)!',
+        mitigation:
+          'Dùng trạng thái **`Half-Open`** chỉ thả thử 3–5 request thăm dò (hoặc nâng dần lưu lượng từ từ 5% → 25% → 100% — Slow Start / Warm-up).',
       },
     ],
     juniorVsSenior: [
       {
-        topic: 'Khi bắt đầu xây dựng một sản phẩm startup mới (team 5 kỹ sư)',
-        junior: 'Lập tức chia thành 12 Microservices chạy trên Kubernetes + Kafka + Service Mesh vì thấy "các công ty lớn đều làm thế".',
-        senior: 'Xây **Modular Monolith** (tách module rõ ràng theo nghiệp vụ trong 1 codebase & 1 quy trình deploy gọn nhẹ). Chỉ tách 1 module thành Microservice riêng khi thực sự gặp nút cổ chai về mở rộng độc lập hoặc quy mô tổ chức (nhiều team).',
+        topic: 'Chọn kiến trúc cho sản phẩm mới (startup 6 kỹ sư)',
+        junior:
+          'Lập tức dựng 12 Microservices chạy trên Kubernetes + Kafka + Istio Service Mesh vì thấy "các công ty Big Tech đều làm thế".',
+        senior:
+          'Xây **Modular Monolith** (chia ranh giới module rõ ràng trong 1 codebase & 1 pipeline CI/CD gọn nhẹ) để ra sản phẩm nhanh gấp 4 lần. Chỉ tách 1 module ra Microservice khi xuất hiện nút cổ chai thực sự về scale hoặc quy mô đội ngũ.',
       },
       {
-        topic: 'Thiết lập gọi HTTP/gRPC sang service nội bộ khác',
-        junior: 'Dùng `fetch("http://shipping-svc/fee")` với cấu hình mặc định (không có Timeout, không có Fallback, không có Bulkhead).',
-        senior: 'Luôn cấu hình tường minh **Connect Timeout** (VD: 500 ms) + **Read Timeout** (VD: 2.000 ms), bọc trong **Circuit Breaker** kèm **Fallback** hợp lý, và tách **Bulkhead** (giới hạn số kết nối tối đa sang từng dịch vụ để 1 dịch vụ chậm không ăn hết tài nguyên của các dịch vụ khác).',
+        topic: 'Viết code gọi HTTP/gRPC sang service nội bộ khác',
+        junior:
+          'Dùng `fetch("http://shipping-svc/fee")` với thiết lập mặc định: không Timeout, không giới hạn Connection Pool, không Circuit Breaker và không Fallback.',
+        senior:
+          'Luôn khai báo tường minh **Connect Timeout** (500 ms) + **Read Timeout** (1.500 ms), tách **Bulkhead Pool**, bọc **Circuit Breaker + Fallback** và gắn **Correlation ID / Trace ID** để truy vết xuyên suốt chuỗi gọi.',
+      },
+      {
+        topic: 'Khi cần gửi Email, tích điểm và ghi Log phân tích sau khi khách đặt hàng',
+        junior:
+          'Gọi đồng bộ tuần tự từng dịch vụ `await email(); await loyalty(); await analytics();` ngay trong API Đặt hàng khiến khách chờ 3 giây và 1 dịch vụ phụ chết là khách mất đơn.',
+        senior:
+          'Phân rạch ròi **Critical Path** (giữ Sync: giữ kho, trừ tiền) và **Non-Critical Path** (chuyển sang Async Event qua Message Queue: email, tích điểm, thống kê) để cắt đứt sự phụ thuộc.',
+      },
+      {
+        topic: 'Thấy API gọi sang service B hay bị timeout lúc cao điểm',
+        junior:
+          'Vội tăng `retry = 5` lần liên tiếp ngay lập tức mà không có độ trễ nghỉ, vô tình châm ngòi cho cơn bão Retry Storm đánh sập luôn service B.',
+        senior:
+          'Kiểm tra xem gốc rễ do thiếu tài nguyên hay khóa DB ở B, giữ Retry tối đa 1–2 lần kèm **Exponential Backoff + Full Jitter**, đặt **Retry Budget** và kích hoạt **Circuit Breaker** bảo vệ cả hai đầu.',
       },
     ],
     myths: [
       {
-        myth: 'Microservices luôn chạy nhanh hơn và dễ mở rộng hơn Monolith.',
+        myth: 'Microservices luôn chạy nhanh hơn và chịu tải tốt hơn Monolith.',
         truth:
-          'Về **độ trễ một request đơn lẻ**, Monolith luôn nhanh hơn vì gọi trong RAM! Microservices giúp **mở rộng tổ chức (nhiều team deploy độc lập)** và **scale riêng phần nóng** (VD: scale 50 node Search mà không cần nhân bản cả khối Billing), đánh đổi bằng độ trễ mạng và độ phức tạp vận hành rất lớn.',
+          'Về **độ trễ của 1 request đơn lẻ**, Monolith luôn nhanh hơn vì gọi trong RAM! Microservices chỉ giúp **scale chọn lọc từng phần nóng** và **mở rộng số lượng team deploy độc lập**, phải trả giá bằng độ trễ mạng, chi phí serialize và độ phức tạp vận hành rất cao.',
+      },
+      {
+        myth: 'Mạng nội bộ giữa các server trong cùng Data Center thì không bao giờ rớt gói hay chậm.',
+        truth:
+          'Đây chính là Ngộ nhận #1 và #2! Trong trung tâm dữ liệu thật vẫn xảy ra tắc nghẽn switch, lỗi card mạng, Garbage Collection pause 2 giây trên JVM hay sự cố hạ tầng 1 Availability Zone — mọi lời gọi nội bộ đều phải phòng thủ như gọi ra Internet.',
+      },
+      {
+        myth: 'Đã có Circuit Breaker thì không cần đặt Timeout nữa.',
+        truth:
+          'Sai hoàn toàn! Circuit Breaker cần biết khi nào một lời gọi bị coi là "thất bại" để đếm tỉ lệ lỗi. Nếu không có **Timeout**, lời gọi bị treo vĩnh viễn không bao giờ kết thúc để báo lỗi cho Circuit Breaker kích hoạt mở mạch!',
+      },
+      {
+        myth: 'Tách code ra nhiều repo là đã thành Microservices chuẩn.',
+        truth:
+          'Nếu 10 repo đó vẫn dùng chung 1 Database và phải deploy cùng một lúc thì đó chỉ là **Distributed Monolith** — gánh chịu mọi nhược điểm của cả hai thế giới mà không có lợi ích nào.',
       },
     ],
     references: [
       { label: 'Martin Fowler — MonolithFirst', url: 'https://martinfowler.com/bliki/MonolithFirst.html' },
       { label: 'Martin Fowler — CircuitBreaker Pattern', url: 'https://martinfowler.com/bliki/CircuitBreaker.html' },
-      { label: 'AWS Builders\' Library — Timeouts, retries, and backoff with jitter', url: 'https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/' },
+      {
+        label: 'AWS Builders\' Library — Timeouts, retries, and backoff with jitter',
+        url: 'https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/',
+      },
+      {
+        label: 'Prime Video Tech — Scaling up the Prime Video audio/video monitoring service (Monolith Case Study)',
+        url: 'https://www.primevideotech.com/video-streaming/scaling-up-the-prime-video-audio-video-monitoring-service-and-reducing-costs-by-90-percent',
+      },
     ],
   },
   realWorld: [
     {
-      app: 'Amazon / Netflix / Grab',
-      tag: 'Bảo vệ trước lỗi dây chuyền',
-      title: 'Chiếc nút "Mua ngay" không bao giờ được chết chỉ vì mục "Sản phẩm tương tự" bị lỗi',
+      app: 'Amazon Prime Video (2023)',
+      tag: 'Bài học Modular Monolith kinh điển',
+      title: 'Gộp từ Serverless Microservices quay lại Modular Monolith — giảm ngay 90% chi phí hạ tầng!',
       story:
-        'Trang chi tiết sản phẩm của Amazon hay màn hình đặt xe Grab gọi hàng chục dịch vụ phụ trợ (gợi ý, lịch sử xem, đánh giá, mã giảm giá). Họ chia rõ dịch vụ thành nhóm **Critical (Sống còn)** và **Non-Critical (Phụ trợ)**, đặt **Circuit Breaker & Bulkhead** độc lập cho từng dịch vụ. Nếu hệ thống gợi ý AI gặp sự cố, cầu dao tự ngắt trong vài mili-giây và ẩn gọn mục gợi ý đi — doanh thu đặt hàng vẫn chảy đều 100%!',
-      takeaway: 'Hệ thống kiên cường không phải hệ thống không bao giờ hỏng, mà là hệ thống biết **cô lập chỗ hỏng** để phần sống còn tiếp tục chạy.',
+        'Đội ngũ giám sát chất lượng hình ảnh/âm thanh của Amazon Prime Video ban đầu thiết kế hệ thống dạng phân tán nhiều bước bằng AWS Step Functions + Lambda + S3 trung gian. Khi lưu lượng tăng mạnh, chi phí truyền dữ liệu qua lại giữa các bước (Ngộ nhận #7: Chi phí vận chuyển bằng 0!) và giới hạn gọi API tăng vọt. Họ quyết định gộp toàn bộ luồng xử lý đó vào **một tiến trình Modular Monolith duy nhất** truyền khung hình trực tiếp trong bộ nhớ RAM: kết quả chi phí hạ tầng giảm hơn **90%** và khả năng chịu tải tăng gấp nhiều lần!',
+      takeaway:
+        'Kiến trúc tốt nhất không phải kiến trúc nhiều Microservices nhất, mà là kiến trúc phù hợp nhất với bài toán độ trễ, dữ liệu và chi phí thực tế.',
+    },
+    {
+      app: 'Amazon & Netflix (Hystrix / Resilience4j)',
+      tag: 'Cô lập lỗi & Graceful Degradation',
+      title: 'Chiếc nút "Mua ngay" không bao giờ được chết chỉ vì mục "Gợi ý sản phẩm" gặp lỗi',
+      story:
+        'Một trang sản phẩm của Amazon hay màn hình chính Netflix gọi hàng chục dịch vụ vệ tinh (gợi ý AI, lịch sử xem, bình luận, mã khuyến mãi). Họ phân loại cứng thành dịch vụ **Critical (Sống còn)** và **Non-Critical (Phụ trợ)**, đặt **Bulkhead & Circuit Breaker** độc lập cho từng nhánh. Nếu hệ thống gợi ý AI bị treo, cầu dao ngắt mạch chỉ sau vài trăm mili-giây và trả về danh sách sản phẩm phổ biến lưu sẵn trong Cache (**Graceful Degradation**) — doanh thu đặt hàng vẫn chảy đều 100%!',
+      takeaway:
+        'Hệ thống kiên cường không phải hệ thống không bao giờ hỏng, mà là hệ thống biết **cô lập chỗ hỏng** và hạ cấp duyên dáng để phần sống còn tiếp tục chạy.',
+    },
+    {
+      app: 'Shopee / Grab (Giờ cao điểm Flash Sale & Giờ tan tầm)',
+      tag: 'Chống Cascading Failure & Retry Storm',
+      title: 'Cắt dịch vụ phụ và áp dụng Retry Budget để cứu luồng Đặt xe / Thanh toán',
+      story:
+        'Vào khung giờ 00:00 Flash Sale Shopee hoặc 17:30 trời mưa đặt xe Grab, tải hệ thống tăng gấp 10–20 lần. Các kỹ sư áp dụng cơ chế **Load Shedding** (từ chối bớt yêu cầu ưu tiên thấp), đặt **Timeout Budget** chặt xuyên suốt API Gateway xuống các dịch vụ gRPC lõi và giới hạn **Retry Budget ≤ 10%** để ngay cả khi một cụm dịch vụ phụ (như hiển thị điểm thưởng hay lịch sử chuyến đi cũ) chậm đi, nó tuyệt đối không thể kích hoạt bão retry làm nghẽn luồng tìm tài xế hoặc chốt đơn.',
+      takeaway:
+        'Biết chủ động hy sinh tính năng phụ lúc cao điểm là kỹ năng sống còn giúp bảo vệ doanh thu cốt lõi.',
     },
   ],
   lab: {
-    summary: 'Tự viết một lớp **Circuit Breaker** mini bằng Node.js (~30 dòng code) để quan sát trực tiếp quá trình nhảy trạng thái `CLOSED → OPEN → HALF-OPEN → CLOSED` khi dịch vụ đích gặp lỗi rồi hồi phục.',
-    tools: ['Node.js', 'Terminal'],
+    summary:
+      'Thực hành ngay trong Windows PowerShell với `node` và `curl.exe` để tự tay kiểm chứng: (1) Vòng đời `CLOSED → OPEN → HALF-OPEN → CLOSED` của Circuit Breaker, (2) Cơ chế Timeout chặt chống treo luồng, (3) Công thức Exponential Backoff + Full Jitter chống Retry Storm — và đừng quên kéo thanh trượt trong **Circuit Breaker Simulator** ngay bên trên!',
+    tools: ['Windows PowerShell', 'Node.js', 'curl.exe'],
     steps: [
       {
-        title: 'Chạy mô phỏng Circuit Breaker chuyển trạng thái trong Node.js',
-        instruction: 'Chạy đoạn script ngắn sau để quan sát 3 lần lỗi liên tiếp làm cầu dao nhảy sang `OPEN`, lập tức chặn gọi dịch vụ lỗi (Fail-Fast) và trả Fallback.',
-        command: 'node -e "let fails=0,state=\'CLOSED\';const call=(ok)=>{if(state===\'OPEN\')return \'FALLBACK (1ms)\';if(!ok){fails++;if(fails>=3)state=\'OPEN\';return \'ERR\';}fails=0;return \'OK\';};console.log([false,false,false,false,false].map(x=>call(x)+` [${state}]`));"',
-        expectedOutput: "[ 'ERR [CLOSED]', 'ERR [CLOSED]', 'ERR [OPEN]', 'FALLBACK (1ms) [OPEN]', 'FALLBACK (1ms) [OPEN]' ]",
-        tip: 'Để ý ở lần gọi thứ 4 và 5, hàm KHÔNG hề gọi dịch vụ hỏng nữa mà trả `FALLBACK` ngay tức thì!',
+        title: 'Bước 1: Mô phỏng đầy đủ 3 trạng thái CLOSED → OPEN → HALF-OPEN → CLOSED',
+        instruction:
+          'Mở Windows PowerShell và chạy đoạn script Node.js sau. Quan sát: sau 3 lỗi liên tiếp, cầu dao nhảy sang `OPEN` và trả `FALLBACK (1ms)` ở lần 4; sau thời gian cooldown, nó chuyển sang `HALF-OPEN` thả 1 request thăm dò thành công rồi đóng mạch `CLOSED` trở lại!',
+        command:
+          'node -e "let fails=0,state=\'CLOSED\';const call=(ok)=>{if(state===\'OPEN\')return \'FALLBACK (1ms) [OPEN]\';if(!ok){fails++;if(fails>=3)state=\'OPEN\';return \'ERR [\'+state+\']\';}fails=0;state=\'CLOSED\';return \'OK [CLOSED]\';};console.log([false,false,false,false].map(call));state=\'HALF-OPEN\';console.log(\'Cooldown xong ->\',call(true));"',
+        expectedOutput:
+          "[ 'ERR [CLOSED]', 'ERR [CLOSED]', 'ERR [OPEN]', 'FALLBACK (1ms) [OPEN]' ]\nCooldown xong -> OK [CLOSED]",
+        tip: 'Chú ý lần gọi thứ 4: hàm KHÔNG hề đụng tới dịch vụ lỗi nữa mà trả Fallback ngay trong 1 ms!',
       },
       {
-        title: 'Kiểm chứng hiệu ứng Timeout bằng curl `--max-time`',
-        instruction: 'Giả lập dịch vụ downstream bị treo 5 giây nhưng client đặt cứng timeout 2 giây để không bị chôn chân chờ.',
-        command: 'curl.exe -w "\\nTime: %{time_total}s\\n" --max-time 2 https://httpbin.org/delay/5',
-        expectedOutput: 'curl: (28) Operation timed out after 2000 milliseconds...\nTime: 2.0xx s',
+        title: 'Bước 2: Kiểm chứng lá chắn Timeout chặt bằng curl.exe `--max-time`',
+        instruction:
+          'Giả lập một Microservice downstream đang bị treo 5 giây (`/delay/5`), nhưng phía gọi đặt cứng Read Timeout là `2 giây` bằng `curl.exe` để giải phóng ngay Worker Thread thay vì chờ chết.',
+        command: 'curl.exe -s -w "HTTP:%{http_code} Time:%{time_total}s\\n" --max-time 2 https://httpbin.org/delay/5',
+        expectedOutput:
+          'HTTP:000 Time:2.012450s\ncurl: (28) Operation timed out after 2008 milliseconds with 0 bytes received',
+        tip: 'Trên Windows PowerShell luôn gõ `curl.exe` (có đuôi `.exe`), không gõ `curl` trần vì `curl` là alias của `Invoke-WebRequest`!',
+      },
+      {
+        title: 'Bước 3: So sánh Exponential Backoff có và không có Full Jitter',
+        instruction:
+          'Chạy script Node.js sau để mô phỏng 4 máy client cùng gặp lỗi ở giây 0: nếu chỉ dùng Exponential Backoff thuần, cả 4 máy sẽ lại dội request vào đúng cùng tích tắc; khi thêm **Full Jitter**, thời gian chờ được trải đều ngẫu nhiên giúp dịch vụ đích dễ thở hơn hẳn.',
+        command:
+          'node -e "const base=200;for(let attempt=1;attempt<=3;attempt++){const raw=base*(2**(attempt-1));const jitters=[1,2,3,4].map(()=>Math.round(Math.random()*raw)+\'ms\');console.log(\'Lan\',attempt,\'| Khong Jitter:\',raw+\'ms\',\'| Full Jitter (4 client):\',jitters.join(\', \'));}"',
+        expectedOutput:
+          'Lan 1 | Khong Jitter: 200ms | Full Jitter (4 client): 48ms, 173ms, 95ms, 191ms\nLan 2 | Khong Jitter: 400ms | Full Jitter (4 client): 312ms, 84ms, 260ms, 155ms\nLan 3 | Khong Jitter: 800ms | Full Jitter (4 client): 620ms, 140ms, 495ms, 718ms',
+      },
+      {
+        title: 'Bước 4: Tính độ sẵn sàng (Availability) của chuỗi Microservices gọi đồng bộ',
+        instruction:
+          'Dùng Node.js tính thử độ sẵn sàng tổng thể và số giờ gián đoạn/năm khi bạn nối tiếp 1, 4, và 10 Microservices đồng bộ (mỗi dịch vụ đạt chuẩn 99.5% uptime).',
+        command:
+          'node -e "for(const n of [1,4,10]){const av=0.995**n;const downHrs=((1-av)*8760).toFixed(1);console.log(n+\' services Sync -> Availability:\',(av*100).toFixed(2)+\'%\',\'| Downtime/nam:\',downHrs+\' gio\');}"',
+        expectedOutput:
+          '1 services Sync -> Availability: 99.50% | Downtime/nam: 43.8 gio\n4 services Sync -> Availability: 98.01% | Downtime/nam: 173.9 gio\n10 services Sync -> Availability: 95.11% | Downtime/nam: 428.3 gio',
+        tip: 'Nhìn con số 10 services nối tiếp: uptime rớt từ 99.5% xuống 95.1% (chết 428 giờ/năm)! Đó là lý do các hệ thống lớn luôn cắt chuỗi Sync dài bằng Async Queue & Fallback.',
       },
     ],
     reflectionQuestions: [
-      'Trong một chuỗi gọi đồng bộ gồm 4 Microservice nối tiếp (`A → B → C → D`), nếu mỗi dịch vụ có độ sẵn sàng (Availability) là `99%`, thì độ sẵn sàng tổng thể của toàn chuỗi chỉ còn bao nhiêu % (`0.99⁴`)?',
-      'Sự khác biệt giữa **Circuit Breaker** và **Bulkhead** (vách ngăn tàu thủy) trong việc chống Cascading Failure là gì?',
+      'Tại sao trong một chuỗi gọi đồng bộ gồm 5 Microservices nối tiếp, chỉ cần 1 dịch vụ có độ trễ P99 là 800 ms thì tỉ lệ request của khách bị chậm sẽ cao hơn 1% rất nhiều?',
+      'Sự khác biệt cốt lõi giữa **Bulkhead** và **Circuit Breaker** là gì? Tại sao trên Production nên dùng đồng thời cả hai?',
+      'Nếu bạn là Tech Lead của một team 8 người làm ứng dụng đặt lịch khám bệnh mới ra mắt, bạn sẽ chọn Modular Monolith hay Microservices? Nêu 3 tiêu chí cụ thể để sau này biết lúc nào nên tách 1 module ra riêng.',
+      'Tại sao khi gọi dịch vụ `Payment` bị timeout (không biết tiền đã trừ hay chưa), bạn KHÔNG được phép tự động Retry mù quáng nếu chưa có cơ chế gì đi kèm?',
     ],
   },
   quiz: [
     {
       id: 'm8-01-q1',
       kind: 'single',
-      prompt: 'Sự khác biệt lớn nhất về mặt giao tiếp giữa **Monolith** và **Microservices** là gì?',
+      prompt: 'Sự khác biệt bản chất nhất về mặt giao tiếp giữa **Modular Monolith** và **Microservices** là gì?',
       options: [
-        'Monolith chỉ viết được bằng PHP, Microservices chỉ viết bằng Go',
-        'Monolith gọi hàm trực tiếp trong cùng bộ nhớ RAM (~nano-giây, không rớt mạng); Microservices gọi qua mạng (ms, có độ trễ, mất gói và lỗi một phần)',
-        'Microservices không cần Database',
-        'Monolith không hỗ trợ HTTPS',
+        'Monolith chỉ viết được bằng ngôn ngữ cũ, còn Microservices bắt buộc viết bằng Go',
+        'Monolith gọi hàm trực tiếp trong cùng bộ nhớ RAM (~10 nano-giây, không rớt mạng); Microservices gọi qua mạng (mili-giây, tốn chi phí serialize, có thể rớt gói và xảy ra Partial Failure)',
+        'Microservices không cần Database nên chạy nhanh hơn',
+        'Monolith không thể triển khai lên Cloud hay Docker',
       ],
       correctIndex: 1,
-      explanation: 'Mọi rắc rối lớn nhất của Microservices (độ trễ, timeout, partial failure, distributed transaction) đều bắt nguồn từ việc biến lời gọi hàm trong RAM thành cuộc gọi qua mạng.',
+      explanation:
+        'Mọi thử thách lớn nhất của Microservices (độ trễ mạng, Service Discovery, Cascading Failure, Distributed Transaction) đều xuất phát từ việc biến lời gọi hàm nội RAM thành cuộc gọi qua mạng.',
     },
     {
       id: 'm8-01-q2',
       kind: 'single',
-      prompt: 'Điều nào sau đây là một trong **8 ngộ nhận kinh điển về hệ phân tán** (Fallacies of Distributed Computing)?',
+      prompt: 'Điều nào sau đây thuộc **8 ngộ nhận kinh điển về hệ phân tán** (Fallacies of Distributed Computing)?',
       options: [
-        'Mạng luôn có thể bị rớt gói tin',
-        'Cho rằng "Mạng luôn đáng tin cậy và độ trễ bằng 0"',
-        'Cần mã hóa TLS khi truyền dữ liệu nhạy cảm',
-        'Phải có Timeout khi gọi API bên ngoài',
+        'Mạng nội bộ có thể bị mất gói và có độ trễ không bằng 0',
+        'Tin rằng "Mạng luôn đáng tin cậy, độ trễ bằng 0 và cấu trúc IP máy chủ không bao giờ đổi"',
+        'Cần mã hóa mTLS giữa các dịch vụ nội bộ trong môi trường Zero-Trust',
+        'Phải thiết lập Timeout và Health Check khi gọi dịch vụ qua mạng',
       ],
       correctIndex: 1,
-      explanation: 'Hai ngộ nhận đầu tiên và phổ biến nhất là tin rằng "The network is reliable" và "Latency is zero".',
+      explanation:
+        'Ngộ nhận #1 (Network is reliable), #2 (Latency is zero) và #5 (Topology doesn\'t change) là 3 cái bẫy phổ biến nhất khiến lập trình viên quên đặt Timeout, Circuit Breaker và Service Discovery.',
     },
     {
       id: 'm8-01-q3',
       kind: 'incident',
-      context: 'Dịch vụ `Loyalty` (tích điểm thành viên) gặp lỗi khóa bảng DB nên mỗi request bị treo 40 giây. `Order Service` gọi đồng bộ sang `Loyalty` mà không đặt Timeout cũng không có Circuit Breaker. Sau 2 phút, toàn bộ hệ thống đặt hàng sập hoàn toàn!',
-      prompt: 'Hiện tượng này gọi là gì và giải pháp chặn đứng chuẩn mực nhất là gì?',
+      context:
+        'Dịch vụ `Loyalty` (tích điểm thành viên) gặp lỗi khóa bảng Database nên mỗi request bị treo 40 giây mới trả lời. `Order Service` gọi đồng bộ sang `Loyalty` mà không đặt Timeout cũng không có Bulkhead hay Circuit Breaker. Chỉ sau 90 giây, toàn bộ website báo lỗi `503` không ai đặt được đơn hàng nữa!',
+      prompt: 'Hiện tượng sập dây chuyền này gọi là gì và cách khắc phục triệt để nhất về mặt kiến trúc là gì?',
       options: [
-        'Cache Penetration → Cài thêm Bloom Filter',
-        'Cascading Failure (Lỗi dây chuyền) → Đặt Timeout chặt + Circuit Breaker (ngắt mạch khi lỗi) hoặc tách tích điểm sang hàng đợi bất đồng bộ (Async Queue)',
-        'DNS Spoofing → Đổi nhà cung cấp tên miền',
-        'CORS Error → Thêm header Access-Control-Allow-Origin',
+        'Cache Penetration → Cài thêm Bloom Filter trước Database',
+        'Cascading Failure → Tách `Loyalty` sang giao tiếp bất đồng bộ (Async Message Queue) vì không cần kết quả ngay, hoặc ít nhất bọc Timeout chặt + Bulkhead + Circuit Breaker có Fallback',
+        'DNS Spoofing → Đổi nhà cung cấp tên miền sang Cloudflare',
+        'SQL Injection → Đổi sang dùng Prepared Statement',
       ],
       correctIndex: 1,
-      explanation: 'Dịch vụ phụ bị chậm giữ kẹt toàn bộ thread pool của dịch vụ chính gây hiệu ứng domino. Tách tích điểm thành sự kiện Async (hoặc bọc Timeout + Circuit Breaker) sẽ bảo vệ hoàn toàn luồng đặt hàng.',
+      explanation:
+        'Dịch vụ phụ bị chậm đã giữ cứng toàn bộ Thread Pool của `Order Service` gây sập lan (Cascading Failure). Vì tích điểm là tác vụ phụ trợ không cần chặn khách chờ, chuyển sang Async Queue (hoặc đặt Timeout + Circuit Breaker) sẽ bảo vệ tuyệt đối luồng đặt hàng.',
     },
     {
       id: 'm8-01-q4',
       kind: 'single',
-      prompt: 'Trong mẫu **Circuit Breaker**, vai trò của trạng thái **`Half-Open`** là gì?',
+      prompt: 'Trong mẫu **Circuit Breaker**, vai trò sống còn của trạng thái **`Half-Open`** là gì?',
       options: [
-        'Tắt hẳn server để tiết kiệm điện',
-        'Cho phép thả thử một số lượng nhỏ request thăm dò sau thời gian nghỉ (cooldown) để kiểm tra xem dịch vụ đích đã hồi phục hay chưa',
-        'Chia đôi dữ liệu JSON gửi đi',
-        'Chạy song song 2 bản Database',
+        'Tắt một nửa số máy chủ để tiết kiệm 50% tiền điện',
+        'Sau thời gian nghỉ nguội (Cooldown), cho phép thả thử một số lượng nhỏ request thăm dò sang dịch vụ đích để kiểm tra xem nó đã hồi phục chưa trước khi mở lại 100% lưu lượng',
+        'Chia đôi kích thước gói JSON để gửi nhanh hơn',
+        'Chạy song song 2 hệ quản trị cơ sở dữ liệu',
       ],
       correctIndex: 1,
-      explanation: 'Nếu không có `Half-Open`, cầu dao ở trạng thái `Open` sẽ đóng băng mãi mãi hoặc mở ào ạt 100% traffic làm dịch vụ vừa sống lại bị đánh sập lần nữa.',
+      explanation:
+        'Nếu không có `Half-Open`, cầu dao ở trạng thái `OPEN` sẽ ngắt vĩnh viễn hoặc xả ào ạt 100% traffic đánh gục ngay dịch vụ vừa mới khởi động lại (Thundering Herd).',
     },
     {
       id: 'm8-01-q5',
-      kind: 'single',
-      prompt: 'Tại sao việc đặt Retry 3 lần ở TẤT CẢ các tầng trong chuỗi gọi đồng bộ `A → B → C → D` lại cực kỳ nguy hiểm?',
+      kind: 'incident',
+      context:
+        'Hệ thống có chuỗi gọi đồng bộ `API Gateway → Order → Inventory → Warehouse`. Cả 4 tầng đều cấu hình tự động Retry 3 lần ngay lập tức khi gặp lỗi timeout. Một buổi tối `Warehouse` bị chậm nhẹ do chạy job sao lưu DB; lập tức lượng CPU của `Warehouse` nhảy vọt lên 100% và chết cứng dù lưu lượng khách truy cập thực tế không hề tăng!',
+      prompt: 'Nguyên nhân trực tiếp đánh sập `Warehouse` là gì và cần sửa cấu hình Retry ra sao?',
       options: [
-        'Vì chuẩn HTTP chỉ cho phép Retry tối đa 1 lần',
-        'Vì gây ra **Retry Storm** — lượng request nhân theo cấp số nhân (3×3×3 = 27×) đánh sập hoàn toàn dịch vụ đang hấp hối',
-        'Vì làm hỏng chứng chỉ SSL',
-        'Vì làm trình duyệt tự xóa Cookie',
+        'Lỗi hết hạn chứng chỉ TLS → Gia hạn Let\'s Encrypt',
+        'Retry Storm (Bão thử lại) nhân cấp số nhân qua các tầng (`3×3×3 = 27×`) → Chỉ Retry ở 1 tầng duy nhất, dùng Exponential Backoff + Full Jitter, đặt Retry Budget và gắn Circuit Breaker',
+        'Lỗi thiếu RAM của trình duyệt khách hàng → Yêu cầu khách xóa cache',
+        'Lỗi định dạng JSON → Chuyển toàn bộ sang XML',
       ],
       correctIndex: 1,
-      explanation: 'Retry tầng chồng tầng khuếch đại lưu lượng theo hàm mũ ngay lúc hệ thống yếu nhất; cần hạn chế tầng Retry, thêm Exponential Backoff + Jitter và Circuit Breaker.',
+      explanation:
+        'Retry chồng tầng khuếch đại lưu lượng theo hàm mũ ngay lúc dịch vụ yếu nhất, biến một cú lag nhỏ thành cơn sóng DDoS nội bộ. Cần giới hạn 1 tầng Retry + Backoff có Jitter + Retry Budget.',
+    },
+    {
+      id: 'm8-01-q6',
+      kind: 'single',
+      prompt: 'Mô hình **Bulkhead (Vách ngăn khoang tàu)** bảo vệ một Microservice theo cơ chế nào?',
+      options: [
+        'Nén dữ liệu bằng thuật toán Brotli trước khi truyền qua mạng',
+        'Cô lập tài nguyên (Thread Pool hoặc Connection Pool riêng) cho từng dịch vụ downstream để khi 1 dịch vụ chậm, nó chỉ lấp đầy phần tài nguyên riêng đó mà không làm cạn kiệt tài nguyên của các luồng khác',
+        'Tự động sao lưu Database mỗi 5 phút',
+        'Ẩn địa chỉ IP thật của máy chủ sau CDN',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Giống tàu thủy chia nhiều khoang kín nước, Bulkhead ngăn một dịch vụ phụ bị treo chiếm hết toàn bộ kết nối / thread của ứng dụng, giúp các tính năng cốt lõi khác vẫn vận hành bình thường.',
     },
   ],
   interview: [
     {
-      question: 'Giải thích mẫu **Bulkhead (Vách ngăn khoang tàu)** khi kết hợp với Circuit Breaker trong Microservices.',
+      question: 'Giải thích sự phối hợp giữa **Timeout, Bulkhead và Circuit Breaker** khi một Microservice gọi sang dịch vụ downstream đang bị chậm.',
       answer:
-        'Giống như con tàu chia thân thành nhiều khoang kín nước để thủng 1 khoang không chìm cả tàu, Bulkhead cô lập tài nguyên (Thread Pool hoặc Connection Pool riêng) cho từng dịch vụ downstream. Ví dụ `Order Service` cấp riêng tối đa 20 connection cho `Shipping` và 100 connection cho `Payment`: dù `Shipping` bị treo chậm, nó chỉ chiếm tối đa 20 connection đó, còn 100 connection cho `Payment` vẫn hoạt động bình thường.',
+        'Ba cơ chế này bảo vệ theo 3 lớp bổ trợ nhau: (1) **Bulkhead** chia riêng Connection/Thread Pool cho từng downstream, đảm bảo dịch vụ chậm chỉ chiếm tối đa hạn mức nhỏ (VD: 20/200 kết nối) mà không làm chết lây các luồng khác; (2) **Timeout** cắt đứt các lời gọi treo sau ngưỡng ngắn (VD: 1.5s) để trả lại kết nối về pool và ghi nhận đó là một lỗi; (3) **Circuit Breaker** theo dõi chuỗi lỗi do Timeout/5xx báo về — khi vượt ngưỡng sẽ nhảy sang `OPEN`, chặn gọi ngay trong 1 ms (Fail-Fast) và trả Fallback, rồi tự thăm dò hồi phục qua `HALF-OPEN`.',
     },
     {
-      question: 'Trong tình huống nào một startup NÊN chọn giữ nguyên Modular Monolith thay vì tách Microservices?',
+      question: 'Thế nào là **Distributed Monolith** và làm sao nhận biết một hệ thống đang mắc phải cái bẫy này?',
       answer:
-        'Khi đội ngũ còn nhỏ (< 20–30 kỹ sư), ranh giới nghiệp vụ (Domain Boundary) vẫn đang thay đổi liên tục và chưa có bài toán mở rộng độc lập cực đoan. Modular Monolith giúp tốc độ ra tính năng nhanh gấp 3–5 lần, dễ debug, có ACID transaction đơn giản, và khi phân chia module sạch sẽ thì sau này tách 1 phần nóng ra Microservice cũng rất nhẹ nhàng.',
+        'Distributed Monolith là hệ thống bị chia nhỏ về mặt triển khai thành nhiều dịch vụ/repo nhưng vẫn **ghép nối cực chặt về mặt dữ liệu và vòng đời triển khai**. Ba dấu hiệu nhận biết rõ nhất: (1) Nhiều Microservices cùng truy cập đọc/ghi trực tiếp vào chung các bảng của 1 Database; (2) Muốn ra 1 tính năng nhỏ phải phối hợp deploy đồng loạt 4–5 service cùng lúc theo đúng thứ tự; (3) Chuỗi gọi đồng bộ dài dằng dặc khiến 1 service lỗi là cả hệ thống sập theo. Nó tệ hơn cả Monolith thuần vì vừa chậm vừa khó vận hành.',
+    },
+    {
+      question: 'Khi nào một đội ngũ nên chọn **gRPC** thay cho **REST/JSON** trong giao tiếp nội bộ giữa các Microservices?',
+      answer:
+        'Nên chọn **gRPC** cho giao tiếp Backend ↔ Backend nội bộ có lưu lượng lớn, yêu cầu độ trễ cực thấp hoặc môi trường đa ngôn ngữ (Go, Java, Node.js, Python): gRPC chạy trên **HTTP/2** (multiplexing nhiều request trên 1 kết nối TCP, hỗ trợ streaming 2 chiều) và dùng định dạng nhị phân **Protocol Buffers** nhỏ gọn, serialize nhanh hơn JSON 5–10 lần kèm hợp đồng kiểu dữ liệu nghiêm ngặt (`.proto`). Ngược lại, **REST/JSON** vẫn phù hợp hơn cho API công khai ra trình duyệt/bên thứ 3 nhờ tính phổ biến và dễ debug bằng mắt thường.',
     },
   ],
   deliverable: {
     title: 'Kiểm toán & gia cố kiến trúc cho luồng Đặt hàng gồm 4 Microservices chống Cascading Failure',
-    brief: `Hiện tại \`Order Service\` đang gọi đồng bộ tuần tự (Sync HTTP, không Timeout) 4 dịch vụ khi khách bấm Đặt hàng:
-1) \`Inventory\` (kiểm tra & giữ hàng)
-2) \`Payment\` (trừ tiền thẻ)
-3) \`Email\` (gửi hóa đơn PDF)
-4) \`Loyalty\` (cộng điểm thưởng)
-Hãy thiết kế lại luồng giao tiếp này: dịch vụ nào giữ **Sync**, dịch vụ nào chuyển sang **Async**, và đề xuất bộ cấu hình bảo vệ (**Timeout, Circuit Breaker, Fallback, Bulkhead**) cho các dịch vụ giữ Sync.`,
+    brief:
+      'Hiện tại `Order Service` đang gọi đồng bộ tuần tự (Sync HTTP, không Timeout, dùng chung 1 Connection Pool) tới 4 dịch vụ khi khách bấm Đặt hàng:\n1) `Inventory` (kiểm tra & giữ hàng trong kho)\n2) `Payment` (trừ tiền thẻ / ví điện tử)\n3) `Email` (tạo hóa đơn PDF & gửi email xác nhận)\n4) `Loyalty` (cộng điểm thưởng thành viên)\n\nHãy thiết kế lại luồng giao tiếp này: phân loại dịch vụ nào giữ **Sync** vs chuyển sang **Async**, đề xuất bộ cấu hình bảo vệ chi tiết (**Timeout, Bulkhead, Circuit Breaker + Fallback, Retry an toàn**) và cách giám sát khi cầu dao mở.',
     rubric: [
-      '35% Phân loại đúng: `Inventory` & `Payment` giữ Sync (cần kết quả ngay); `Email` & `Loyalty` chuyển sang Async Queue (không chặn khách chờ)',
-      '35% Đề xuất đầy đủ cấu hình Timeout cụ thể, trạng thái Circuit Breaker (`Open`/`Half-Open`) và Bulkhead cô lập connection pool',
-      '30% Nêu rõ nguyên tắc an toàn khi Retry dịch vụ `Payment` (phải có Idempotency Key chống trừ tiền 2 lần!)',
+      '30% Phân loại chính xác: `Inventory` & `Payment` giữ Sync (Critical Path cần kết quả tức thì); `Email` & `Loyalty` chuyển sang Async qua Message Queue (Non-Critical Path, không chặn khách chờ)',
+      '25% Thiết lập hợp lý Timeout cụ thể (Connect + Read Timeout, đảm bảo Timeout Budget), Bulkhead tách riêng Connection Pool cho `Inventory` và `Payment`',
+      '25% Cấu hình Circuit Breaker đầy đủ 3 trạng thái (`Closed → Open → Half-Open`) kèm phương án Fallback thực tế (VD: chuyển COD hoặc báo bảo trì cổng thanh toán)',
+      '20% Nêu rõ nguyên tắc Retry an toàn (chỉ 1 tầng, Exponential Backoff + Jitter, bắt buộc `Idempotency-Key` chống trừ tiền 2 lần) và bắn cảnh báo SRE khi cầu dao `OPEN`',
     ],
-    sampleSolution: `- **1) Tách Sync vs Async:**\n  - **Giữ Sync (cần kết quả tức thì):** \`Inventory\` (giữ chỗ tồn kho) và \`Payment\` (xác nhận thanh toán).\n  - **Chuyển Async (đẩy sự kiện \`OrderPaid\` vào Message Queue):** \`Email\` (gửi hóa đơn) và \`Loyalty\` (cộng điểm). Nếu 2 dịch vụ này sập, khách vẫn đặt hàng thành công trong 200 ms và email/điểm sẽ tự xử lý bù khi chúng sống lại!\n- **2) Gia cố các lời gọi Sync:**\n  - Đặt **Timeout chặt**: \`Inventory\` (1s), \`Payment\` (5s).\n  - **Bulkhead**: tách riêng HTTP Connection Pool cho \`Inventory\` và \`Payment\`.\n  - **Circuit Breaker**: nếu \`Payment\` lỗi > 50% trong 20 request → chuyển \`OPEN\` 30s, trả thông báo bảo trì cổng thanh toán (hoặc chuyển sang cổng dự phòng COD) thay vì treo hệ thống.\n  - **Chống trừ tiền 2 lần**: mọi lời gọi sang \`Payment\` bắt buộc kèm \`Idempotency-Key: order_id\` trước khi cho phép Retry!`,
+    sampleSolution:
+      '- **1) Tách Critical Path (Sync) vs Non-Critical Path (Async):**\n  - **Giữ Sync (cần kết quả ngay):** `Inventory` (giữ chỗ tồn kho chống bán vượt số lượng) và `Payment` (xác nhận giao dịch thành công).\n  - **Chuyển Async (đẩy sự kiện `OrderPaid` vào Message Queue):** `Email` và `Loyalty`. Nhờ đó, dù máy chủ SMTP hay dịch vụ tích điểm sập 2 tiếng, khách vẫn đặt hàng thành công trong ~250 ms; email và điểm thưởng sẽ tự xử lý bù khi chúng hồi phục!\n- **2) Bộ lá chắn cho các lời gọi Sync:**\n  - **Timeout chặt & Timeout Budget:** API Gateway đặt tổng timeout `8s`; `Inventory` đặt `Connect 300ms / Read 1.000ms`; `Payment` đặt `Connect 500ms / Read 4.000ms` (luôn nhỏ hơn tổng timeout phía ngoài).\n  - **Bulkhead:** Tách 2 HTTP/gRPC Connection Pool độc lập: `Inventory Pool (max 60 conn)` và `Payment Pool (max 100 conn)` để sự chậm trễ ở một bên không ăn cạn kết nối của bên kia.\n  - **Circuit Breaker:** Cửa sổ trượt 20 request gần nhất; nếu tỉ lệ lỗi > 50% → chuyển `OPEN` trong `30s`, trả **Fallback** ngay trong 1 ms (VD: khi cổng thẻ lỗi thì gợi ý khách thanh toán COD / ví dự phòng thay vì treo màn hình). Sau 30s chuyển `HALF-OPEN` thả 3 request thăm dò.\n- **3) Retry an toàn & Giám sát:**\n  - Mọi lời gọi sang `Payment` bắt buộc đính kèm `Idempotency-Key: order_id` trước khi cho phép Retry (tối đa 1–2 lần với Exponential Backoff + Full Jitter) để tuyệt đối không trừ tiền khách 2 lần.\n  - Bắn **Alert mức High** ngay lập tức lên Slack/PagerDuty khi Circuit Breaker nhảy sang `OPEN` để SRE xử lý gốc rễ, không để hệ thống chạy Fallback âm thầm quá lâu.',
   },
   viva: [
     {
       role: 'Tech Lead',
-      question: 'Tại sao gọi **gRPC** nội bộ giữa các Microservices thường được ưa chuộng hơn REST/JSON ở quy mô lớn?',
-      expectedPoints: 'gRPC chạy trên **HTTP/2** (ghép kênh multiplexing trên 1 kết nối TCP, hỗ trợ streaming 2 chiều) và dùng định dạng nhị phân **Protocol Buffers (Protobuf)** nhỏ gọn, parse nhanh hơn JSON 5–10 lần, đồng thời ép chặt hợp đồng kiểu dữ liệu (strict schema contract) giữa các team khác ngôn ngữ.',
+      question:
+        'Nếu hệ thống đã tách sang Microservices với Database-per-Service, làm sao `Order Service` vẫn hiển thị được tên khách hàng và địa chỉ giao hàng mà không cần gọi đồng bộ sang `User Service` trong mỗi request đọc danh sách đơn?',
+      expectedPoints:
+        'Áp dụng **Data Snapshot / Denormalization** (lưu bản sao bất biến tên & địa chỉ giao hàng tại thời điểm đặt đơn ngay trong bảng `orders` — vừa nhanh, vừa đúng nghiệp vụ lịch sử dù sau này khách đổi địa chỉ) hoặc dùng **CQRS / Event-Carried State Transfer** đồng bộ dữ liệu đọc cục bộ kèm Cache có TTL thay vì tạo chuỗi gọi Sync nặng nề.',
+    },
+    {
+      role: 'Security Lead',
+      question:
+        'Ngộ nhận #4 nói rằng "Mạng nội bộ không bao giờ an toàn". Khi `Order Service` gọi gRPC sang `Payment Service` bên trong cùng cụm Kubernetes, làm sao ngăn một Pod bị hack khác (như `Blog Service`) giả mạo gọi trái phép vào `Payment Service`?',
+      expectedPoints:
+        'Áp dụng kiến trúc **Zero-Trust nội bộ**: (1) Bật **mTLS** (Mutual TLS, VD qua Istio/Linkerd Service Mesh) để mã hóa đường truyền và xác thực danh tính mật mã của cả hai đầu bằng chứng chỉ SPIFFE; (2) Thiết lập **Service-to-Service Authorization Policy** (Allowlist) chỉ cho phép duy nhất danh tính `order-svc` được gọi endpoint `/Charge` của `payment-svc`, kết hợp Kubernetes NetworkPolicy chặn lưu lượng ngang trái phép.',
     },
     {
       role: 'SRE / Vận hành',
-      question: 'Nếu một Circuit Breaker đang ở trạng thái `OPEN`, liệu chỉ số giám sát (Monitoring Alert) có cần báo động cho kỹ sư trực không, hay cứ để hệ thống tự trả Fallback im lặng?',
-      expectedPoints: 'BẮT BUỘC phải bắn cảnh báo (Alert) ngay lập tức! Circuit Breaker giúp cứu hệ thống không sập dây chuyền, nhưng trạng thái `OPEN` nghĩa là một dịch vụ downstream đang thực sự gặp sự cố và khách đang nhận trải nghiệm suy giảm (degraded) — SRE phải được báo động để điều tra và sửa gốc rễ dịch vụ đó.',
+      question:
+        'Nếu một Circuit Breaker đang ở trạng thái `OPEN` và hệ thống đang trả Fallback mượt mà cho người dùng, liệu Monitoring có cần gọi điện đánh thức kỹ sư trực lúc 3 giờ sáng không?',
+      expectedPoints:
+        'Phải phân theo mức độ nghiêm trọng của dịch vụ bị ngắt! Nếu `OPEN` xảy ra ở dịch vụ **Critical** (như cổng `Payment` phải Fallback sang lỗi/COD gây giảm tỉ lệ chuyển đổi doanh thu) → **BẮT BUỘC bắn Page đánh thức ngay lập tức**. Nếu `OPEN` ở dịch vụ **Non-Critical** (như gợi ý sản phẩm AI đã có Fallback Cache tốt) → gửi cảnh báo mức Warning (ticket/Slack) để xử lý trong giờ hành chính, tránh gây mệt mỏi cảnh báo (Alert Fatigue) nhưng vẫn tuyệt đối không im lặng bỏ qua!',
     },
   ],
 };

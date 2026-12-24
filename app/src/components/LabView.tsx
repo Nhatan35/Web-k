@@ -38,7 +38,7 @@ interface LabViewProps {
 function detectCommandKind(command: string): 'terminal' | 'console' | 'browser-url' {
   const t = command.trim();
   if (/^chrome:\/\//i.test(t)) return 'browser-url';
-  if (/^(fetch\(|const\s+|let\s+|navigator\.|document\.|localStorage\.|window\.)/.test(t)) {
+  if (/^(fetch\(|const\s+|let\s+|navigator\.|document\.|localStorage\.|window\.|console\.|PublicKeyCredential\.|new\s+WebSocket\()/.test(t)) {
     return 'console';
   }
   return 'terminal';

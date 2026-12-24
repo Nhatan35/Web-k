@@ -190,6 +190,20 @@ export type SimulatorId =
 
 export type LessonLevel = 'beginner' | 'intermediate' | 'advanced';
 
+export interface PracticalApplication {
+  situation: string;
+  howYouUseIt: string;
+}
+
+export interface PracticalGoal {
+  /** Mục tiêu cốt lõi học xong bài này làm được gì */
+  goal: string;
+  /** 3-4 tình huống ứng dụng thực tế ngoài đời / đi làm */
+  applications: PracticalApplication[];
+  /** Ai dùng kiến thức này hằng ngày */
+  usedBy: string[];
+}
+
 export interface Lesson {
   slug: string;
   module: number;
@@ -199,6 +213,7 @@ export interface Lesson {
   subtitle: string;
   minutes: number;
   level: LessonLevel;
+  practicalGoal?: PracticalGoal;
   outcomes: string[];
   nodes: DiagramNode[];
   edges: DiagramEdge[];

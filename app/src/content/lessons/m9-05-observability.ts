@@ -6,21 +6,43 @@ export const m9_05_observability: Lesson = {
   order: 5,
   code: '9.5',
   title: 'Observability: Logs, Metrics & Traces',
-  subtitle: 'Làm chủ 3 trụ cột quan sát hệ thống, ghi Structured Logging (JSON), gắn `X-Request-ID` và dùng Distributed Tracing (OpenTelemetry / Jaeger) truy vết 1 request thanh toán bị chậm xuyên 5 service.',
-  minutes: 18,
+  subtitle:
+    'Làm chủ 3 trụ cột quan sát hệ thống, bộ chỉ số RED & p99, viết Structured Logging (JSON) không lộ PII, truyền W3C traceparent và dùng OpenTelemetry / Jaeger truy vết một giao dịch thanh toán chậm xuyên 5 microservices trong 30 giây.',
+  minutes: 24,
   level: 'intermediate',
+  practicalGoal: {
+    goal: 'Thiết kế hệ thống Observability hoàn chỉnh (Metrics + Distributed Traces + Structured Logs liên kết nhau qua `trace_id`) để phát hiện sớm sự cố theo trải nghiệm người dùng và khoanh vùng chính xác dòng code hay câu SQL gây chậm trong vài chục giây mà không cần SSH vào từng máy chủ.',
+    applications: [
+      {
+        situation: 'Khách hàng chụp màn hình báo lỗi thanh toán kèm mã `Ref: req_9a81f2` giữa 10 triệu giao dịch mỗi ngày',
+        howYouUseIt:
+          'Dán mã `request_id` / `trace_id` vào Grafana / Jaeger để mở ngay sơ đồ Waterfall xuyên qua Gateway → Order → Payment → Bank và xem chính xác dòng JSON log lỗi của riêng giao dịch đó trong 30 giây.',
+      },
+      {
+        situation: 'Hệ thống bỗng chậm bất thường lúc 2 giờ sáng — p99 vọt từ 180ms lên 2.500ms dù CPU chỉ 30%',
+        howYouUseIt:
+          'Nhờ cảnh báo dựa trên **RED Metrics** (p99 Duration & Error Rate), kỹ sư trực sự cố (On-call) mở ngay các **Tail-sampled Traces** chậm > 1s để chỉ đích danh nút thắt là hết Connection Pool ở một đối tác ngân hàng.',
+      },
+      {
+        situation: 'Kiểm tra an toàn log trước khi lên Production cho ứng dụng Fintech / Y tế',
+        howYouUseIt:
+          'Gắn bộ lọc **Redaction / Scrubbing** ở tầng Logger và OpenTelemetry Collector để che sạch `Authorization`, `Cookie`, mật khẩu, OTP, số thẻ, CCCD và cấm tuyệt đối gắn `user_id` làm label Prometheus gây tràn RAM.',
+      },
+    ],
+    usedBy: ['Backend Developer', 'Site Reliability Engineer (SRE)', 'DevOps / Platform Engineer', 'Tech Lead / Engineering Manager'],
+  },
   outcomes: [
-    'Phân biệt rõ vai trò và điểm mù của 3 trụ cột Observability: Metrics, Logs và Distributed Traces',
-    'Biết cách viết Structured Logging (JSON) kèm `trace_id` / `request_id` và tuyệt đối không log lộ mật khẩu/PII',
-    'Hiểu cách truyền ngữ cảnh `traceparent` (W3C Trace Context) / `X-Request-ID` xuyên qua nhiều microservices',
-    'Đọc được biểu đồ Waterfall của một Distributed Trace (Spans) để tìm ra đúng nút thắt cổ chai trong 30 giây',
+    'Phân biệt chính xác Monitoring truyền thống vs Observability và vai trò bổ trợ của 3 trụ cột: Metrics, Distributed Traces và Structured Logs',
+    'Hiểu bộ chỉ số **RED Metrics** (Rate, Errors, Duration), lý do p95/p99 vượt trội hơn Average, và cách tránh thảm họa High-Cardinality Explosion trên Prometheus',
+    'Giải phẫu được HTTP header chuẩn W3C `traceparent` (`trace_id`, `span_id`), đọc thành thạo biểu đồ Waterfall của Jaeger/Tempo và áp dụng Tail-based Sampling tối ưu chi phí',
+    'Thiết kế Structured JSON Logging có `trace_id` correlation và bộ lọc che giấu dữ liệu nhạy cảm (PII/Secret Redaction) đạt chuẩn an ninh Production',
   ],
   nodes: [
     { id: 'gw', kind: 'lb', label: 'API Gateway', sublabel: 'Sinh trace_id: tr_7f2a', x: 130, y: 220 },
     { id: 'order', kind: 'server', label: 'Order Service', sublabel: 'Span 1 (15ms)', x: 350, y: 120 },
-    { id: 'pay', kind: 'server', label: 'Payment Service', sublabel: 'Span 2 (1.850ms!)', x: 580, y: 120 },
-    { id: 'bank', kind: 'server', label: 'Bank Adapter', sublabel: 'Span 3 (1.800ms!)', x: 830, y: 120 },
-    { id: 'otel', kind: 'cache', label: 'OpenTelemetry / Jaeger', sublabel: 'Thu thập Logs • Metrics • Traces', x: 580, y: 350 },
+    { id: 'pay', kind: 'server', label: 'Payment Service', sublabel: 'Span 2 (1.850ms!)', x: 585, y: 120 },
+    { id: 'bank', kind: 'server', label: 'Bank Adapter', sublabel: 'Span 3 (1.800ms!)', x: 845, y: 120 },
+    { id: 'otel', kind: 'cache', label: 'OpenTelemetry / Jaeger', sublabel: 'Thu thập Logs • Metrics • Traces', x: 585, y: 350 },
   ],
   edges: [
     { from: 'gw', to: 'order', label: 'traceparent: tr_7f2a' },
@@ -33,10 +55,10 @@ export const m9_05_observability: Lesson = {
   ],
   steps: [
     {
-      title: 'Vấn đề: "Thanh toán bị chậm 2 giây!" — nhưng chậm ở service nào trong 5 service?',
+      title: 'Vấn đề: "Thanh toán chậm 2 giây!" — nhưng chậm ở đâu trong 30 container?',
       shortTitle: 'Mù thông tin',
       phase: 'problem',
-      body: 'Khách báo bấm thanh toán chờ 2 giây. Hệ thống có 5 microservices chạy trên 30 container. Nếu chỉ có dòng log `console.log("error")` rời rạc trên từng máy, kỹ sư phải SSH vào 30 server lục tìm giữa hàng triệu dòng chữ như mò kim đáy biển!',
+      body: 'Khách hàng phản ánh bấm thanh toán phải chờ gần 2 giây. Hệ thống có 4 microservices chạy nhân bản trên 30 container Docker/Kubernetes. Nếu lập trình viên chỉ dùng `console.log("timeout!")` rời rạc không có mã định danh, kỹ sư phải SSH vào từng máy lục giữa hàng chục triệu dòng log như mò kim đáy biển!',
       visibleNodes: ['gw', 'order', 'pay', 'bank'],
       highlight: ['order', 'pay', 'bank'],
       packets: [
@@ -44,54 +66,147 @@ export const m9_05_observability: Lesson = {
         { from: 'order', to: 'pay', type: 'request', label: 'Gọi Payment' },
         { from: 'pay', to: 'bank', type: 'error', label: 'Chậm 1.800ms ở đâu đó?!' },
       ],
-      metrics: { 'Tổng thời gian': '1.920ms', 'Thủ phạm': 'Chưa xác định được!' },
+      metrics: { 'Tổng độ trễ': '1.920ms', 'Số container': '30 pods', 'Thủ phạm': 'Chưa xác định được!' },
     },
     {
-      title: 'Trụ cột 1 — Metrics: "Còi báo động" phát hiện p99 vừa vọt lên 1.9s!',
-      shortTitle: '1. Metrics',
+      title: 'Trụ cột 1 — RED Metrics: "Còi báo động" phát hiện sự cố trong vài giây',
+      shortTitle: '1. RED Metrics',
       phase: 'setup',
-      body: '**Metrics** (Prometheus / Grafana) là các con số tổng hợp siêu nhẹ theo thời gian (QPS, tỷ lệ lỗi 5xx, độ trễ p95/p99 — bộ **RED Metrics**). Nó báo động ngay trong vài giây: *"Ê! p99 của `/checkout` vừa nhảy từ 150ms lên 1.900ms!"* — cho biết **CÓ chuyện gì đang xảy ra**.',
+      body: '**Metrics** (Prometheus / Grafana) là các con số tổng hợp siêu nhẹ theo thời gian gồm bộ **RED**: **Rate** (số request/giây), **Errors** (tỷ lệ lỗi 5xx), và **Duration** (phân bố độ trễ p50/p95/p99). Ngay khi `checkout_p99` nhảy từ 150ms lên 1.920ms, màn hình cảnh báo lập tức kêu — cho biết **HỆ THỐNG ĐANG CÓ CHUYỆN GÌ**!',
+      callouts: [
+        {
+          kind: 'key',
+          title: 'Quy tắc Low-Cardinality trên Metrics',
+          text: 'Metrics chỉ được gắn nhãn có ít giá trị cố định (`method`, `route`, `status_code`). Tuyệt đối KHÔNG gắn `user_id` hay `order_id` vào label Prometheus kẻo hàng triệu chuỗi thời gian làm nổ RAM (OOM)!',
+        },
+      ],
       visibleNodes: ['gw', 'order', 'pay', 'bank', 'otel'],
       highlight: ['otel'],
       packets: [
         { from: 'gw', to: 'otel', type: 'event', label: 'Metric: checkout_p99 = 1920ms!' },
         { from: 'pay', to: 'otel', type: 'event', label: 'Metric: payment_p99 = 1850ms!' },
       ],
-      metrics: { 'RED Metrics': 'Rate • Errors • Duration', 'Cho biết': 'HỆ THỐNG ĐANG CHẬM' },
+      metrics: { 'Bộ chỉ số chuẩn': 'Rate • Errors • Duration', 'Câu hỏi trả lời': 'CÁI GÌ đang bất thường?' },
     },
     {
-      title: 'Trụ cột 2 — Distributed Traces: Gắn thẻ `traceparent` lần dấu xuyên 5 service',
-      shortTitle: '2. Traces',
+      title: 'Cái bẫy của số Trung bình (Average) vs sức mạnh của p95 / p99',
+      shortTitle: 'Cái bẫy Avg',
+      phase: 'problem',
+      body: 'Giả sử 99 khách thanh toán xong trong **50ms**, còn 1 khách (1%) bị treo **10.000ms** (10 giây). Độ trễ **Trung bình (Average)** chỉ là `149ms` — nhìn biểu đồ thấy xanh mướt tưởng hệ thống cực khỏe! Nhưng **p99** (99% request nhanh hơn mốc này) sẽ vạch trần ngay con số **10.000ms**, bảo vệ trải nghiệm cho hàng chục nghìn khách VIP!',
+      callouts: [
+        {
+          kind: 'myth',
+          title: 'Tại sao Average luôn nói dối bạn?',
+          text: 'Trong hệ thống có 1 triệu request/ngày, chỉ 1% bị lỗi nặng nghĩa là có tới **10.000 khách hàng đang nổi giận** — và khách chậm nhất thường chính là khách mua nhiều hàng nhất (giỏ hàng lớn, lịch sử dài)!',
+        },
+      ],
+      visibleNodes: ['gw', 'otel'],
+      highlight: ['otel'],
+      packets: [
+        { from: 'gw', to: 'otel', type: 'event', label: 'Average = 149ms (Ảo giác đẹp!)' },
+        { from: 'gw', to: 'otel', type: 'error', label: 'p99 = 10.000ms (Sự thật phũ phàng!)' },
+      ],
+      metrics: { 'Average': '149ms (Che giấu lỗi)', 'p99 Latency': '10.000ms (Bắt đúng bệnh)' },
+    },
+    {
+      title: 'Trụ cột 2 — Distributed Tracing: Gắn thẻ `traceparent` tại API Gateway',
+      shortTitle: 'Sinh trace_id',
+      phase: 'setup',
+      body: 'Metrics cho biết có lỗi, nhưng chưa chỉ ra lỗi nằm ở bước nào trong 4 microservices. Ngay khi request vào cửa, **API Gateway** sinh một `trace_id` duy nhất (32 ký tự hex) và gắn vào HTTP header chuẩn W3C **`traceparent`**, đồng thời truyền nối tiếp qua mọi lời gọi HTTP/gRPC/Kafka giữa các service phía sau!',
+      callouts: [
+        {
+          kind: 'changed',
+          title: 'Context Propagation (Truyền ngữ cảnh)',
+          text: 'Một **Trace** đại diện cho toàn bộ hành trình 1 lượt thanh toán (`trace_id` giống hệt nhau ở mọi service). Mỗi bước xử lý con bên trong tạo ra một **Span** riêng có `span_id` và trỏ về `parent_span_id` của người gọi nó.',
+        },
+      ],
+      visibleNodes: ['gw', 'order', 'pay', 'bank'],
+      highlight: ['gw', 'order', 'pay', 'bank'],
+      packets: [
+        { from: 'gw', to: 'order', type: 'request', label: 'traceparent: 00-tr_7f2a-sp1-01' },
+        { from: 'order', to: 'pay', type: 'request', label: 'traceparent: 00-tr_7f2a-sp2-01' },
+        { from: 'pay', to: 'bank', type: 'request', label: 'traceparent: 00-tr_7f2a-sp3-01' },
+      ],
+      metrics: { 'Chuẩn Header': 'W3C traceparent', 'Tác dụng': 'Nối liền mọi service thành 1 cây' },
+    },
+    {
+      title: 'Đọc biểu đồ Waterfall trên Jaeger: Tìm đúng nút thắt trong 15 giây!',
+      shortTitle: 'Đọc Waterfall',
       phase: 'solution',
-      body: 'Ngay tại Gateway, **OpenTelemetry** sinh mã `trace_id = tr_7f2a` và truyền qua HTTP header chuẩn W3C `traceparent` tới mọi service con. Mỗi bước xử lý ghi lại 1 **Span** (giờ bắt đầu, giờ kết thúc, span cha). Biểu đồ Waterfall trên Jaeger chỉ đích danh **Bank Adapter tốn 1.800ms** (94% tổng thời gian)!',
+      body: 'Mỗi service tự động gửi Span (giờ bắt đầu, giờ kết thúc, mã lỗi, câu SQL) về **OpenTelemetry Collector / Jaeger**. Khi mở Trace `tr_7f2a`, biểu đồ Waterfall vẽ rõ mồn một: Gateway tốn 10ms, Order tốn 15ms, Payment chỉ tốn 50ms tự xử lý, còn **Bank Adapter ngốn trọn 1.800ms** (94% tổng thời gian)! Khoanh vùng thủ phạm trong đúng 15 giây!',
+      callouts: [
+        {
+          kind: 'good',
+          title: 'Trả lời câu hỏi "Ở ĐÂU?"',
+          text: 'Waterfall Trace không chỉ chỉ ra service nào chậm, mà còn phơi bày lỗi **N+1 SQL Query** (thấy 50 thanh Span nhỏ gọi DB nối đuôi nhau thay vì 1 câu `WHERE IN`) hoặc các lời gọi đáng lẽ chạy song song lại chạy tuần tự!',
+        },
+      ],
       visibleNodes: ['gw', 'order', 'pay', 'bank', 'otel'],
       highlight: ['bank', 'otel'],
       packets: [
-        { from: 'gw', to: 'order', type: 'request', label: 'traceparent: tr_7f2a' },
-        { from: 'order', to: 'pay', type: 'request', label: 'traceparent: tr_7f2a' },
-        { from: 'pay', to: 'bank', type: 'request', label: 'Span 3: 1.800ms!' },
-        { from: 'bank', to: 'otel', type: 'event', label: 'Gửi Span về Jaeger' },
+        { from: 'order', to: 'otel', type: 'event', label: 'Span 1: 15ms (Nhanh)' },
+        { from: 'pay', to: 'otel', type: 'event', label: 'Span 2: 1.850ms (Chờ Bank)' },
+        { from: 'bank', to: 'otel', type: 'error', label: 'Span 3: 1.800ms (NÚT THẮT!)' },
       ],
-      metrics: { 'Cho biết': 'CHẬM Ở ĐÂU (Bank Adapter)', 'Thời gian tìm ra': '15 giây!' },
+      metrics: { 'Nút thắt': 'Bank Adapter (94% thời gian)', 'Thời gian tìm ra': '15 giây!' },
     },
     {
-      title: 'Trụ cột 3 — Structured Logs (JSON): Zoom vào đúng nguyên nhân gốc rễ',
+      title: 'Trụ cột 3 — Structured Logging (JSON): Zoom vào nguyên nhân gốc rễ',
       shortTitle: '3. Logs JSON',
       phase: 'solution',
-      body: 'Từ `trace_id: tr_7f2a`, ta bấm 1 cú chuột lọc ra đúng các dòng **Structured Log (JSON)** của giao dịch đó trên `Bank Adapter` → thấy ngay dòng log: `{"level":"warn","trace_id":"tr_7f2a","msg":"TLS pool exhausted, reconnecting","wait_ms":1780}`! Bắt đúng bệnh 100%!',
+      body: 'Từ `trace_id: tr_7f2a` đang xem trên Jaeger, kỹ sư bấm 1 cú chuột nhảy thẳng sang Grafana Loki / Elasticsearch lọc ra đúng các dòng **Structured Log (JSON)** của `Bank Adapter`. Lập tức hiện ra: `{"level":"warn","trace_id":"tr_7f2a","msg":"tls_pool_exhausted","wait_ms":1780}` — biết chính xác **TẠI SAO CHẬM** (hết kết nối TLS trong Pool)!',
       visibleNodes: ['bank', 'otel'],
       highlight: ['bank', 'otel'],
       packets: [
         { from: 'bank', to: 'otel', type: 'event', label: 'JSON Log (trace_id=tr_7f2a)' },
-        { from: 'otel', to: 'bank', type: 'response', label: 'Thủ phạm: Hết Connection Pool!' },
+        { from: 'otel', to: 'bank', type: 'response', label: 'Gốc rễ: TLS Pool Exhausted (1780ms)' },
       ],
-      metrics: { 'Cho biết': 'TẠI SAO CHẬM', 'Định dạng chuẩn': 'JSON có trace_id' },
+      metrics: { 'Câu hỏi trả lời': 'TẠI SAO xảy ra lỗi?', 'Định dạng chuẩn': 'Structured JSON + trace_id' },
     },
     {
-      title: 'Tóm tắt: 3 trụ cột phối hợp khép kín — Metrics → Traces → Logs',
-      shortTitle: 'Tóm tắt',
+      title: 'Cạm bẫy chết người: In mật khẩu, JWT Token và số thẻ vào Log!',
+      shortTitle: 'Che mật khẩu',
+      phase: 'problem',
+      body: 'Nhiều đội ngũ gắn middleware tự động in nguyên toàn bộ HTTP Headers và Request Body ra log khi có lỗi 500. Hậu quả là `Authorization: Bearer ...`, mật khẩu, mã OTP và số thẻ tín dụng bị đẩy thẳng lên máy chủ Log tập trung — vi phạm nghiêm trọng PCI-DSS và Luật bảo vệ dữ liệu cá nhân! Bắt buộc cài bộ **Redaction** tự động thay bằng `[REDACTED]`.',
+      callouts: [
+        {
+          kind: 'key',
+          title: 'Danh sách đỏ tuyệt đối KHÔNG xuất hiện trong Log/Trace',
+          text: '`Authorization`, `Cookie`, `password`, `pin`, `otp`, `cvv`, `card_number` đầy đủ (chỉ được phép giữ `card_last4`), số CCCD và secret key.',
+        },
+      ],
+      visibleNodes: ['pay', 'otel'],
+      highlight: ['pay', 'otel'],
+      packets: [
+        { from: 'pay', to: 'otel', type: 'event', label: 'Redactor: authorization → [REDACTED]' },
+      ],
+      metrics: { 'Dữ liệu nhạy cảm': 'Đã che [REDACTED]', 'Tuân thủ': 'PCI-DSS / Nghị định 13' },
+    },
+    {
+      title: 'Tối ưu chi phí ở quy mô lớn: Tail-based Sampling trên OpenTelemetry Collector',
+      shortTitle: 'Tail Sampling',
+      phase: 'solution',
+      body: 'Khi hệ thống đạt 10.000 req/giây, lưu 100% mọi Trace sẽ đốt hàng chục nghìn USD/tháng tiền lưu trữ. Nhưng nếu cắt bỏ ngẫu nhiên ngay từ đầu (Head Sampling 1%), bạn lại đánh mất 99% các lỗi hiếm gặp! Giải pháp chuẩn Senior là **Tail-based Sampling** tại OTel Collector: đợi request xong rồi quyết định — chỉ giữ **1–5%** trace bình thường (`200 OK`, nhanh), nhưng **GIỮ 100%** mọi trace bị lỗi `5xx` hoặc chậm vượt ngưỡng p99!',
+      visibleNodes: ['gw', 'pay', 'bank', 'otel'],
+      highlight: ['otel'],
+      packets: [
+        { from: 'gw', to: 'otel', type: 'request', label: '200 OK (40ms) → Giữ 2% mẫu' },
+        { from: 'bank', to: 'otel', type: 'error', label: '504 / > 1.000ms → GIỮ 100%!' },
+      ],
+      metrics: { 'Trace bình thường': 'Giữ 1–5%', 'Trace lỗi / chậm': 'Giữ 100%!', 'Chi phí Cloud': 'Giảm 90–95%' },
+    },
+    {
+      title: 'Tổng kết: Vòng tròn khép kín Metrics → Traces → Logs chuẩn OpenTelemetry',
+      shortTitle: 'Vòng tròn OTel',
       phase: 'recap',
-      body: 'Quy trình điều tra sự cố chuẩn SRE: **(1) Metrics** bật cảnh báo có bất thường → **(2) Traces** chỉ đích danh service & câu query chậm trong chuỗi gọi → **(3) Structured Logs** gắn cùng `trace_id` giải thích chi tiết lý do kỹ thuật bên trong.',
+      body: 'Quy trình xử lý sự cố chuẩn SRE chỉ gói gọn trong 3 bước liền mạch: **(1) RED Metrics** báo động có bất thường theo triệu chứng người dùng → **(2) Distributed Traces (`traceparent`)** chỉ đích danh service & câu query chậm → **(3) Structured JSON Logs** cùng `trace_id` phơi bày nguyên nhân gốc rễ. Thời gian khắc phục sự cố (MTTR) giảm từ nhiều giờ xuống dưới 5 phút!',
+      callouts: [
+        {
+          kind: 'good',
+          title: 'Chuẩn mở không bị khóa nhà cung cấp',
+          text: 'Dùng **OpenTelemetry (OTel)** giúp code của bạn viết 1 lần nhưng có thể đẩy dữ liệu sang bất kỳ backend nào (Prometheus, Jaeger, Grafana Loki/Tempo, Datadog, Honeycomb) chỉ bằng việc đổi file cấu hình!',
+        },
+      ],
       visibleNodes: ['gw', 'order', 'pay', 'bank', 'otel'],
       highlight: ['gw', 'otel'],
       packets: [
@@ -99,229 +214,498 @@ export const m9_05_observability: Lesson = {
         { from: 'pay', to: 'otel', type: 'event', label: 'Traces (Ở đâu?)' },
         { from: 'bank', to: 'otel', type: 'event', label: 'Logs (Tại sao?)' },
       ],
-      metrics: { 'Chuẩn mở': 'OpenTelemetry (OTel)', 'MTTR': 'Giảm từ 2 giờ → 5 phút' },
+      metrics: { 'Chuẩn mở': 'OpenTelemetry (OTel)', 'Liên kết': 'trace_id + X-Request-ID', 'MTTR': '2 giờ → < 5 phút' },
     },
   ],
   theory: {
     intro:
-      'Monitoring truyền thống chỉ cho biết hệ thống "sống hay chết" (đèn xanh/đỏ). **Observability (Khả năng quan sát)** cho phép bạn đặt bất kỳ câu hỏi mới nào về hành vi bên trong hệ thống sản xuất chỉ từ dữ liệu nó phát ra — mà không cần phải sửa code hay deploy lại để thêm `console.log`.',
+      'Monitoring (giám sát truyền thống) chỉ giúp bạn kiểm tra những lỗi bạn đã đoán trước được ("CPU có vượt 80% không?", "Server còn ping được không?"). **Observability (Khả năng quan sát)** đi xa hơn một bậc: nó thiết kế hệ thống phát ra đủ dữ liệu có cấu trúc và liên kết chặt chẽ để bạn có thể đặt ra **bất kỳ câu hỏi mới nào** về một sự cố chưa từng gặp trên Production — mà không cần phải chèn thêm `console.log` rồi deploy lại!',
     beginnerAnalogy: {
-      headline: 'Metrics, Traces và Logs giống hệt quy trình khám bệnh trong bệnh viện hiện đại!',
+      headline: 'Metrics, Traces và Logs giống hệt quy trình chẩn đoán trong bệnh viện hiện đại!',
       story:
-        '- **Metrics** là chiếc **nhiệt kế & máy đo nhịp tim**: nhìn liếc qua bảng điều khiển thấy ngay *"Bệnh nhân đang sốt 39.5°C, nhịp tim 120!"* (phát hiện có vấn đề ngay lập tức, nhưng chưa biết đau ở đâu).\n- **Distributed Traces** là tấm **phim chụp CT toàn thân**: cho thấy hành trình dòng máu đi qua từng cơ quan và chỉ rõ *"Tắc nghẽn đúng ở van tim số 3 mất 1.8 giây!"*.\n- **Structured Logs** là **bệnh án xét nghiệm chi tiết** gắn cùng **mã hồ sơ bệnh nhân (`trace_id`)**: mở đúng mã hồ sơ đó ra là biết chính xác nguyên nhân do vi khuẩn nào, lúc mấy giờ!',
+        '- **Metrics** là chiếc **nhiệt kế & máy đo nhịp tim đặt đầu giường**: nhìn lướt qua màn hình điều khiển bác sĩ thấy ngay *"Bệnh nhân phòng 302 đang sốt 39.5°C, nhịp tim vọt lên 125!"* (phát hiện bất thường tức thì với chi phí siêu rẻ, nhưng chưa biết viêm ở cơ quan nào).\n- **Distributed Traces** là tấm **phim chụp CT toàn thân có thuốc cản quang (`trace_id`)**: theo dõi đúng dòng máu đi qua từng cơ quan và chỉ thẳng *"Tắc nghẽn đúng ở nhánh động mạch số 3 mất 1.8 giây!"*.\n- **Structured Logs** là **tờ bệnh án xét nghiệm sinh hóa chi tiết** ghi chung **mã hồ sơ bệnh nhân (`trace_id`)**: mở đúng mã hồ sơ đó ra là biết chính xác loại vi khuẩn, nồng độ, thời điểm xảy ra đến từng mili-giây!',
       mapping: [
-        { realLife: 'Nhiệt kế & màn hình đo nhịp tim liên tục', techConcept: 'Metrics (Prometheus / Grafana)', meaning: 'Số liệu tổng hợp siêu rẻ theo thời gian (QPS, Error Rate, Latency p99) dùng để dựng biểu đồ và báo động.' },
-        { realLife: 'Phim chụp CT theo dõi dòng chảy qua từng cơ quan', techConcept: 'Distributed Tracing (OpenTelemetry / Jaeger)', meaning: 'Tập hợp các Span nối nhau bằng `trace_id` vẽ ra hành trình 1 request xuyên qua nhiều service.' },
-        { realLife: 'Tờ bệnh án xét nghiệm chi tiết có mã hồ sơ', techConcept: 'Structured Logging (JSON + `trace_id`)', meaning: 'Bản ghi sự kiện chi tiết dạng JSON để máy tính tìm kiếm, lọc và tương quan ngay với Trace.' },
+        {
+          realLife: 'Nhiệt kế & màn hình đo nhịp tim tổng hợp theo từng giây',
+          techConcept: 'Metrics (Prometheus / Grafana)',
+          meaning: 'Con số tổng hợp siêu nhẹ theo chuỗi thời gian (RED Metrics) dùng vẽ dashboard và bật còi báo động.',
+        },
+        {
+          realLife: 'Phim chụp CT toàn thân lần theo dòng thuốc cản quang',
+          techConcept: 'Distributed Tracing (OpenTelemetry / Jaeger)',
+          meaning: 'Cây các Span nối nhau bằng `trace_id` vẽ ra hành trình 1 request xuyên qua nhiều microservices.',
+        },
+        {
+          realLife: 'Tờ bệnh án xét nghiệm chi tiết có cấu trúc rõ ràng',
+          techConcept: 'Structured Logging (JSON + `trace_id`)',
+          meaning: 'Bản ghi sự kiện dạng JSON có trường cố định giúp tìm kiếm, lọc và tương quan tức thì với Trace.',
+        },
+        {
+          realLife: 'Mã hồ sơ bệnh nhân in ở góc mọi tờ phim và xét nghiệm',
+          techConcept: '`trace_id` / `X-Request-ID` (Correlation)',
+          meaning: 'Sợi dây liên kết xuyên suốt giúp nhảy từ biểu đồ chậm sang đúng Trace và đúng dòng Log chỉ bằng 1 cú chuột.',
+        },
+        {
+          realLife: 'Che tên thật và số CCCD trước khi chia sẻ hồ sơ nghiên cứu',
+          techConcept: 'PII / Secret Redaction',
+          meaning: 'Loại bỏ mật khẩu, token, số thẻ tín dụng khỏi log và trace để bảo vệ an toàn dữ liệu người dùng.',
+        },
       ],
     },
     sections: [
       {
-        heading: 'So sánh 3 trụ cột & Chuẩn truyền ngữ cảnh W3C `traceparent`',
+        heading: '1. So sánh 3 trụ cột Observability & Sức mạnh của Correlation',
         paragraphs: [
-          'Để 3 trụ cột không bị tách rời thành 3 hòn đảo cô lập, chìa khóa vàng là **Correlation (Liên kết ngữ cảnh)** thông qua `trace_id` và `X-Request-ID`:',
+          'Nhiều công ty cài đặt đầy đủ Prometheus, Jaeger và Elasticsearch nhưng kỹ sư vẫn mất 2 tiếng để tìm lỗi vì 3 công cụ đứng rời rạc như 3 hòn đảo cô lập. Chìa khóa biến 3 công cụ thành 1 hệ thống Observability thực thụ là **Correlation (Liên kết ngữ cảnh)**: mọi dòng log phải mang `trace_id` và `span_id`, mọi biểu đồ Prometheus hỗ trợ **Exemplars** (gắn `trace_id` mẫu vào điểm chậm p99), và mọi phản hồi lỗi trả về khách hàng đều đính kèm `X-Request-ID`.',
         ],
         table: {
-          headers: ['Trụ cột', 'Câu hỏi trả lời', 'Chi phí lưu trữ', 'Công cụ phổ biến'],
+          headers: ['Trụ cột', 'Câu hỏi trả lời', 'Đặc tính & Chi phí lưu trữ', 'Công cụ chuẩn Production'],
           rows: [
-            ['**Metrics**', 'Hệ thống có đang ổn không? (What)', 'Rất rẻ (chỉ lưu số)', 'Prometheus, Datadog, VictoriaMetrics, Grafana'],
-            ['**Traces**', 'Request chậm/lỗi ở bước nào, service nào? (Where)', 'Trung bình (dùng Sampling 1–10%)', 'OpenTelemetry, Jaeger, Grafana Tempo, Zipkin'],
-            ['**Logs**', 'Chính xác biến số/lỗi gì xảy ra trong hàm đó? (Why)', 'Đắt nhất (tốn ổ đĩa nếu log bừa)', 'ELK Stack (Elasticsearch), Grafana Loki, Pino/Zap'],
+            [
+              '**Metrics**',
+              'Hệ thống có đang khỏe không? (What)',
+              'Số liệu tổng hợp siêu nén — **Rất rẻ**, giữ được nhiều tháng/năm. Tuyệt đối tránh High Cardinality.',
+              'Prometheus, VictoriaMetrics, Datadog, Grafana',
+            ],
+            [
+              '**Distributed Traces**',
+              'Request chậm hoặc lỗi ở service/bước nào? (Where)',
+              'Lưu từng Span theo cây gọi — **Trung bình**, cần Sampling (1–5% thường, 100% lỗi) ở tải cao.',
+              'OpenTelemetry, Jaeger, Grafana Tempo, Honeycomb',
+            ],
+            [
+              '**Structured Logs**',
+              'Chính xác biến số, trạng thái, lỗi nào xảy ra? (Why)',
+              'Chi tiết từng sự kiện dạng JSON — **Đắt nhất** về ổ đĩa & băng thông; cần lọc level & che PII.',
+              'Grafana Loki, ELK/OpenSearch, Pino (Node), Zap (Go)',
+            ],
           ],
         },
       },
       {
-        heading: 'Log chuỗi thường vs Structured Logging (JSON) chuẩn Production',
+        heading: '2. Bộ chỉ số RED, USE và tại sao Average luôn che giấu sự cố thật',
         paragraphs: [
-          'Không bao giờ ghi log kiểu văn xuôi khó lọc; luôn ghi JSON phẳng có `trace_id`, `service`, `latency_ms` và tuyệt đối **che giấu (mask)** mật khẩu, token, số thẻ:',
+          'Để không bị ngợp giữa hàng nghìn biểu đồ vô nghĩa, SRE áp dụng đúng 2 khung chỉ số kinh điển: (1) **RED Method** (của Tom Wilkie) dành cho mọi dịch vụ hướng yêu cầu (API, Microservices): **Rate** (số req/giây), **Errors** (số hoặc % req lỗi 5xx), và **Duration** (phân bố độ trễ dùng Histogram để tính **p50, p95, p99**). (2) **USE Method** (của Brendan Gregg) dành cho hạ tầng máy chủ (CPU, RAM, Disk, Network): **Utilization** (% đang dùng), **Saturation** (độ dài hàng đợi chờ), và **Errors** (lỗi phần cứng/rớt gói).',
+          'Không bao giờ đánh giá tốc độ API bằng **Average (Trung bình cộng)**! Phân bố độ trễ mạng có "đuôi dài" (long-tail): 99% request xong trong 40ms nhưng 1% dính garbage collection hoặc lock DB mất 6.000ms sẽ kéo trung bình chỉ lên 99ms — trông hoàn toàn bình thường nhưng đang làm hỏng trải nghiệm của hàng chục nghìn khách hàng. Luôn theo dõi **p95 và p99** (tính từ Prometheus Histogram, không bao giờ cộng rồi chia trung bình p99 của nhiều pod lại với nhau!).',
+        ],
+      },
+      {
+        heading: '3. Distributed Tracing: Giải phẫu chuẩn W3C `traceparent` và sơ đồ Waterfall',
+        paragraphs: [
+          'Để 5 microservices viết bằng 5 ngôn ngữ khác nhau (Node.js, Go, Java, Python, .NET) hiểu và nối tiếp được chung một đường dây truy vết, chuẩn toàn cầu **W3C Trace Context** quy định HTTP header `traceparent` gồm đúng 4 phần ngăn cách bởi dấu gạch ngang:',
+        ],
+        code: {
+          language: 'text',
+          caption: 'Giải phẫu chuẩn W3C traceparent và biểu đồ Waterfall của một giao dịch chậm 1.920ms',
+          content: `Header truyền xuyên suốt giữa các Microservices:
+traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+             ^^ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ ^^^^^^^^^^^^^^^^ ^^
+             |  |                                |                +-- flags (01 = sampled)
+             |  |                                +------------------- parent-span-id (16 hex = 8 bytes)
+             |  +---------------------------------------------------- trace-id (32 hex = 16 bytes, giống nhau toàn chuỗi)
+             +------------------------------------------------------- version (00)
+
+Biểu đồ Waterfall trên Jaeger / Grafana Tempo cho trace_id = 4bf92f35...4736:
+0ms          50ms                                                         1920ms
+|============+===============================================================| API Gateway (POST /checkout) 1920ms
+  |===|                                                                        Order Service (validate)      15ms
+       |===================================================================|   Payment Service (charge)    1850ms
+         |==============================================================|      Bank Adapter (POST /pay)    1800ms  <-- THỦ PHẠM (94%!)
+         |-----------------------------------------------------------|         ↳ Wait TLS Pool: 1780ms (WARN)
+                                                                     |--|      ↳ Bank TCP/HTTP:   20ms (200 OK)`,
+        },
+      },
+      {
+        heading: '4. Structured Logging (JSON), Correlation và Quy tắc che giấu PII/Secret',
+        paragraphs: [
+          'Log dạng văn xuôi (`[ERROR] Payment failed for user an@gmail.com`) chỉ phù hợp khi học bài đầu tiên: máy tính không thể vẽ biểu đồ hay lọc chính xác theo `duration_ms > 1000` hay `error_code = "BANK_TIMEOUT"` bằng regex chậm chạp. Chuẩn Production bắt buộc dùng **Structured Logging (JSON phẳng 1 dòng / sự kiện)** với các thư viện hiệu năng cao (Pino cho Node.js, Zap/slog cho Go, SLF4J + Logstash encoder cho Java), tự động tiêm `trace_id`, `span_id`, `service` từ AsyncLocalStorage / Context và chạy qua bộ lọc **Redaction** trước khi ghi ra `stdout`.',
         ],
         code: {
           language: 'json',
-          caption: 'So sánh Bad Log vs Structured JSON Log chuẩn OpenTelemetry',
-          content: `// ❌ XẤU: Không tìm theo trường được, thiếu trace_id, LỘ MẬT KHẨU!
-[ERROR] 2026-05-10 Payment failed for user an@gmail.com card=4111-1111-1111 timeout!
+          caption: 'So sánh Bad Plaintext Log (lộ dữ liệu) vs Structured JSON Log chuẩn OpenTelemetry',
+          content: `// ❌ XẤU: Văn xuôi khó lọc, thiếu trace_id, LỘ THẺ TÍN DỤNG & EMAIL!
+[ERROR] 2026-05-10 Payment failed for user an@gmail.com card=4111-2222-3333-1111 timeout after 1820ms!
 
-// ✅ CHUẨN PRODUCTION: Structured JSON, có trace_id, che PII, lọc bằng 1 câu query!
+// ✅ CHUẨN PRODUCTION: JSON phẳng 1 dòng, có trace_id + span_id, che sạch PII/Secret!
 {
   "timestamp": "2026-05-10T08:15:22.412Z",
   "level": "error",
   "service": "bank-adapter",
+  "env": "prod-vn",
   "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
   "span_id": "00f067aa0ba902b7",
   "request_id": "req_9a81f2",
   "order_id": "ord_5512",
   "card_last4": "1111",
+  "authorization": "[REDACTED]",
   "duration_ms": 1820,
-  "error_code": "BANK_READ_TIMEOUT",
-  "msg": "Upstream bank gateway timed out"
+  "error_code": "BANK_TLS_POOL_TIMEOUT",
+  "msg": "Upstream bank connection pool exhausted"
 }`,
         },
+      },
+      {
+        heading: '5. Kiến trúc OpenTelemetry Collector, Sampling và Cảnh báo theo SLO',
+        paragraphs: [
+          'Thay vì để từng ứng dụng gửi trực tiếp hàng nghìn gói dữ liệu về Jaeger hay Datadog (gây tốn RAM/CPU ứng dụng và khóa chặt vào 1 nhà cung cấp), kiến trúc chuẩn hiện đại đặt **OpenTelemetry Collector** làm trạm trung chuyển (Agent/Gateway). Collector gom lô (Batching), nén dữ liệu, chạy bộ lọc che PII tập trung, thực hiện **Tail-based Sampling** (giữ 1–5% trace bình thường nhưng giữ 100% trace lỗi/chậm), rồi phân phối ra đúng kho lưu trữ (Prometheus, Tempo/Jaeger, Loki).',
+          'Về cảnh báo (Alerting), nguyên tắc vàng của Google SRE là **Symptom-based & SLO Alerting**: chỉ đánh thức kỹ sư trực đêm (PagerDuty/Slack) khi **trải nghiệm người dùng bị ảnh hưởng** (ví dụ: tỷ lệ lỗi `5xx > 1%` trong 5 phút liên tiếp, hoặc tốc độ đốt Error Budget vượt ngưỡng), tuyệt đối tránh đặt còi đánh thức lúc 3 giờ sáng chỉ vì CPU của 1 máy đạt 82% trong khi toàn bộ người dùng vẫn đang vào web cực nhanh!',
+        ],
       },
     ],
     edgeCases: [
       {
-        title: 'High-Cardinality Explosion trong Metrics làm sập Prometheus!',
-        scenario: 'Kỹ sư gắn `user_id` hoặc `order_id` (hàng triệu giá trị khác nhau) làm **label/tag** cho một Prometheus Metric `http_requests_total{user_id="..."}`.',
-        impact: 'Prometheus tạo ra hàng triệu chuỗi thời gian (time series) trong RAM → tràn bộ nhớ (OOM) và sập luôn hệ thống giám sát!',
-        mitigation: 'Metrics label chỉ dùng giá trị có **số lượng hữu hạn nhỏ (low cardinality)** như `method`, `status_code`, `route_template` (`/orders/:id`). Mọi ID chi tiết (`user_id`, `order_id`) phải đặt trong **Logs** và **Trace attributes**!',
+        title: 'High-Cardinality Explosion trong Metrics làm nổ RAM Prometheus!',
+        scenario:
+          'Kỹ sư gắn `user_id`, `order_id`, hoặc URL thô chưa chuẩn hóa (`/orders/881234`, `/orders/881235`...) làm label cho Prometheus Counter `http_requests_total`.',
+        impact:
+          'Mỗi tổ hợp giá trị label tạo ra 1 chuỗi thời gian (Time Series) riêng trong bộ nhớ. Với 2 triệu đơn hàng/ngày, Prometheus lập tức tạo hàng chục triệu chuỗi thời gian → tràn RAM (OOMKilled) và mù toàn bộ giám sát!',
+        mitigation:
+          'Metric labels CHỈ được chứa tập giá trị hữu hạn nhỏ (**low cardinality**): `method`, `status_code`, và **route template** (`/orders/:id`). Mọi định danh chi tiết (`user_id`, `order_id`, `ip`) phải nằm trong **Logs** và **Trace Span attributes**!',
       },
       {
-        title: 'Lộ dữ liệu nhạy cảm (PII / Secret) trong Logs & Traces',
-        scenario: 'Middleware tự động log nguyên toàn bộ HTTP headers và Request Body khi có lỗi 500.',
-        impact: 'Header `Authorization: Bearer ...`, `Cookie`, mật khẩu đăng nhập và số CCCD bị đẩy thẳng lên Elasticsearch — bất kỳ ai xem được log đều chiếm được tài khoản khách!',
-        mitigation: 'Cài bộ lọc **Redaction / Scrubbing** ngay ở tầng Logger và OpenTelemetry Collector để tự động thay `authorization`, `password`, `otp`, `cvv` thành `[REDACTED]`.',
+        title: 'Lộ dữ liệu nhạy cảm (PII / Secret / Token) trong Logs & Trace Attributes',
+        scenario:
+          'Middleware bắt lỗi 500 tự động log toàn bộ `req.headers` và `req.body` hoặc OTel SQL instrumentation ghi nguyên câu truy vấn chưa ẩn tham số (`WHERE password = ...`).',
+        impact:
+          'Token đăng nhập `Authorization: Bearer ...`, mật khẩu, mã OTP và thông tin cá nhân bị lưu trữ dạng văn bản thuần trong Elasticsearch/Loki, dễ bị rò rỉ nội bộ và vi phạm nghiêm trọng PCI-DSS / Nghị định 13.',
+        mitigation:
+          'Dùng **Allow-list** (chỉ log đúng các trường cần thiết), cấu hình redaction ngay tại thư viện logger (`pino.redact`) và tầng OTel Collector để tự động che `authorization`, `cookie`, `password`, `otp`, `cvv`, và luôn bật chế độ **SQL parameter sanitization** trong OTel.',
+      },
+      {
+        title: 'Đứt gãy `trace_id` khi đi qua Message Queue (Kafka / RabbitMQ) hoặc Background Job',
+        scenario:
+          'Order Service truyền `traceparent` ngon lành qua HTTP, nhưng khi đẩy sự kiện `order.created` vào Kafka để Notification/Inventory Service đọc bất đồng bộ thì dev quên chèn `traceparent` vào Kafka Message Headers.',
+        impact:
+          'Biểu đồ Trace bị chặt đứt làm đôi: không thể lần dấu một đơn hàng đã gửi vào hàng đợi bị xử lý chậm hoặc rơi vào Dead Letter Queue lúc nào!',
+        mitigation:
+          'Luôn tiêm (inject) W3C `traceparent` vào **Message Headers** khi publish lên Kafka/RabbitMQ/SQS và trích xuất (extract) ở Consumer để tạo Span con (hoặc Span Link) nối liền mạch toàn bộ luồng bất đồng bộ.',
+      },
+      {
+        title: 'Lệch đồng hồ giữa các máy chủ (Clock Skew) làm méo biểu đồ Waterfall',
+        scenario:
+          'Server A (Order) chạy đồng hồ nhanh hơn Server B (Payment) 12 mili-giây do thiếu đồng bộ NTP.',
+        impact:
+          'Trên Jaeger, thanh Span con của Payment trông như bắt đầu **trước** cả thời điểm Span cha trên Order kịp gọi nó, gây hoang mang khi điều tra độ trễ!',
+        mitigation:
+          'Luôn chạy dịch vụ đồng bộ thời gian chính xác cao (**Chrony / NTP** hoặc AWS Time Sync / PTP) trên toàn bộ cụm node; đồng thời Jaeger vẫn bảo toàn đúng quan hệ cha-con nhờ liên kết `parent_span_id`.',
       },
     ],
     juniorVsSenior: [
       {
-        topic: 'Thu thập Trace khi hệ thống có 10.000 req/s',
-        junior: 'Lưu 100% mọi Trace vào Jaeger → hóa đơn lưu trữ Cloud vọt lên hàng chục nghìn USD/tháng và làm chậm API.',
-        senior: 'Áp dụng **Tail-based Sampling**: chỉ giữ 1–5% các request bình thường (nhanh, 200 OK), nhưng **giữ 100% các request bị lỗi (5xx) hoặc chậm vượt ngưỡng p99**!',
+        topic: 'Cách ghi Log trong ứng dụng Backend',
+        junior: 'Rải `console.log("Error here:", err)` khắp nơi bằng văn xuôi tiếng Việt/Anh không thống nhất và bật `level: debug` trên Production.',
+        senior:
+          'Ghi **Structured JSON Log** bất đồng bộ (non-blocking) ra `stdout`, gắn tự động `trace_id`/`request_id` qua Context, đặt mặc định `INFO`/`WARN` trên Production (cho phép bật `DEBUG` động theo 1 `user_id` cụ thể), và có bộ lọc Redaction che PII.',
+      },
+      {
+        topic: 'Thu thập Distributed Trace ở lưu lượng 10.000 req/giây',
+        junior: 'Bật lưu 100% mọi Trace vào Jaeger → tốn hàng chục nghìn USD/tháng tiền lưu trữ và làm nghẽn mạng nội bộ.',
+        senior:
+          'Triển khai **OpenTelemetry Collector + Tail-based Sampling**: giữ 1–5% các trace nhanh/thành công để lấy nền so sánh, nhưng giữ **100%** mọi trace bị lỗi 5xx hoặc vượt ngưỡng p99.',
+      },
+      {
+        topic: 'Đặt cảnh báo (Alerting) trực đêm cho đội ngũ',
+        junior: 'Đặt 50 cảnh báo hạ tầng kiểu "CPU > 75%", "RAM > 80%", "Disk > 70%" → nửa đêm điện thoại reo liên tục dù web vẫn chạy vù vù (Alert Fatigue).',
+        senior:
+          'Phân tách rạch ròi: **Paging Alert (đánh thức)** CHỈ dành cho triệu chứng vi phạm SLO của người dùng (Error Rate, p99 Latency, Burn Rate); cảnh báo hạ tầng chỉ gửi vào ticket/Slack ban ngày để tối ưu năng lực.',
+      },
+      {
+        topic: 'Đo lường độ trễ của API trên Dashboard',
+        junior: 'Chỉ vẽ duy nhất một đường `Average Latency` (thời gian trung bình) và thấy dưới 100ms là yên tâm.',
+        senior:
+          'Luôn vẽ **p50, p95 và p99** từ Prometheus Histogram theo từng nhóm `route_template`, kết hợp gắn **Exemplars** để bấm thẳng từ đỉnh nhọn p99 sang đúng Distributed Trace gây chậm.',
       },
     ],
     myths: [
       {
-        myth: 'Ghi log càng nhiều (`level: debug` trên production) thì càng dễ sửa lỗi.',
-        truth: 'Ghi log tràn lan trên production vừa làm chậm I/O ứng dụng, vừa tốn chi phí lưu trữ khổng lồ, vừa tạo ra "biển nhiễu" nhấn chìm đúng dòng lỗi quan trọng. Production nên để mặc định mức `INFO`/`WARN` với Structured JSON chất lượng cao.',
+        myth: 'Ghi log càng chi tiết (`level: debug` cho 100% traffic Production) thì khi có sự cố càng dễ sửa lỗi.',
+        truth:
+          'Bật `debug` tràn lan trên Production làm giảm thông lượng CPU/I/O đáng kể, đẩy hóa đơn lưu trữ Log tăng gấp 10–20 lần và tạo ra "biển nhiễu" khiến kỹ sư không tìm nổi dòng lỗi quan trọng. Production cần log ít nhưng chất lượng cao (Structured JSON + `trace_id`) và cho phép bật debug có chọn lọc (Dynamic Sampling).',
+      },
+      {
+        myth: 'Có Metrics (Grafana) rồi thì không cần Distributed Tracing nữa vì quá rườm rà.',
+        truth:
+          'Metrics chỉ nói cho bạn biết *hệ thống đang chậm* (What), hoàn toàn không thể cho thấy hành trình của **1 request cụ thể** bị vướng N+1 query hay chờ lock ở service thứ 4 trong chuỗi 6 microservices (Where).',
+      },
+      {
+        myth: 'Cộng p99 của 4 server rồi chia 4 là ra được p99 toàn hệ thống.',
+        truth:
+          'Sai hoàn toàn về mặt toán học! Phân vị (percentile) không thể lấy trung bình cộng lại với nhau. Muốn tính p99 chính xác cho cả cụm 20 pod, phải thu thập dữ liệu dạng **Histogram buckets** trên từng pod rồi dùng hàm `histogram_quantile(0.99, sum by (le) (rate(...)))` trên Prometheus.',
+      },
+      {
+        myth: 'Nếu dùng OpenTelemetry là bắt buộc phải bỏ hết Prometheus và Grafana đang có.',
+        truth:
+          'Ngược lại! **OpenTelemetry** là chuẩn thu thập và truyền dữ liệu mở (SDK + Collector), nó hoạt động cực kỳ ăn ý khi xuất Metrics sang **Prometheus**, Traces sang **Jaeger / Grafana Tempo**, và Logs sang **Grafana Loki / Elasticsearch**!',
       },
     ],
     references: [
-      { label: 'W3C Trace Context Specification (traceparent header)', url: 'https://www.w3.org/TR/trace-context/' },
-      { label: 'OpenTelemetry Documentation — Observability Primer', url: 'https://opentelemetry.io/docs/concepts/observability-primer/' },
+      {
+        label: 'W3C Recommendation — Trace Context Specification (traceparent header)',
+        url: 'https://www.w3.org/TR/trace-context/',
+      },
+      {
+        label: 'OpenTelemetry Official Docs — Observability Primer & Collector',
+        url: 'https://opentelemetry.io/docs/concepts/observability-primer/',
+      },
+      {
+        label: 'Google SRE Book — Monitoring Distributed Systems & Practical Alerting',
+        url: 'https://sre.google/sre-book/monitoring-distributed-systems/',
+      },
+      {
+        label: 'Prometheus Official Docs — Metric and Label Naming (Cardinality Best Practices)',
+        url: 'https://prometheus.io/docs/practices/naming/',
+      },
     ],
   },
   realWorld: [
     {
       app: 'Grab / MoMo / ShopeePay',
       tag: 'X-Request-ID & Tracing',
-      title: 'Cách kỹ sư trực sự cố (On-call) truy ra 1 giao dịch lỗi trong 30 giây giữa 100 triệu giao dịch/ngày',
+      title: 'Cách kỹ sư On-call truy ra 1 giao dịch lỗi trong 30 giây giữa hàng chục triệu lượt thanh toán/ngày',
       story:
-        'Khi một khách hàng báo lỗi thanh toán và gửi ảnh chụp màn hình có dòng mã nhỏ `Ref: req_9a81f2` ở góc dưới, kỹ sư trực sự cố chỉ cần dán mã đó vào Grafana/Jaeger. Toàn bộ cây Waterfall xuyên qua Gateway → Wallet → Risk Engine → Bank Connector hiện ra rõ mồn một từng mili-giây kèm đúng log lỗi của giao dịch đó!',
-      takeaway: 'Luôn trả về `X-Request-ID` (hoặc `trace_id`) trong response lỗi để người dùng/CSKH có thể cung cấp cho kỹ sư tra cứu tức thì.',
+        'Khi một khách hàng gặp lỗi lúc thanh toán ví điện tử và gửi ảnh chụp màn hình cho tổng đài CSKH, ở góc dưới thông báo luôn in sẵn một dòng mã nhỏ như `Mã tham chiếu: req_9a81f2`. Kỹ sư trực sự cố chỉ việc dán mã đó vào thanh tìm kiếm của Grafana/Jaeger: toàn bộ sơ đồ Waterfall đi qua API Gateway → Wallet Core → Anti-Fraud Engine → Bank Connector hiện ra rõ mồn một từng mili-giây kèm đúng các dòng JSON log liên quan — rút ngắn thời gian điều tra từ nửa ngày xuống còn 30 giây.',
+      takeaway: 'Luôn sinh `X-Request-ID` / `trace_id` ngay tại biên hệ thống và hiển thị mã tham chiếu thân thiện này trên màn hình lỗi để nối thẳng CSKH với hệ thống Tracing.',
+    },
+    {
+      app: 'Netflix Engineering',
+      tag: 'OpenTelemetry & Tail Sampling',
+      title: 'Quan sát hàng triệu request/giây mà không để chi phí Tracing vượt tiền chạy server',
+      story:
+        'Với kiến trúc hàng trăm microservices phục vụ hơn 250 triệu thuê bao toàn cầu, nếu Netflix lưu 100% mọi Trace thì hạ tầng Observability sẽ tốn kém ngang ngửa hạ tầng phát video. Thay vào đó, họ chuẩn hóa truyền ngữ cảnh xuyên suốt và áp dụng chiến lược **Sampling thông minh** kết hợp **Structured Events**: lấy mẫu tỷ lệ rất nhỏ với các yêu cầu bình thường để theo dõi xu hướng tổng quan, nhưng tự động giữ lại toàn bộ dấu vết khi phát hiện mã lỗi, độ trễ bất thường hoặc khi kỹ sư bật cờ debug cho một thiết bị thử nghiệm cụ thể.',
+      takeaway: 'Observability ở quy mô lớn là bài toán cân bằng giữa độ chi tiết và chi phí — Tail-based Sampling giúp bạn giữ 100% sự cố với chỉ ~5% chi phí lưu trữ.',
+    },
+    {
+      app: 'VNPay / Cổng thanh toán Ngân hàng',
+      tag: 'RED Metrics & Waterfall',
+      title: 'Bắt sống lỗi "hết TLS Connection Pool" chỉ xuất hiện ở 1.5% giao dịch giờ cao điểm',
+      story:
+        'Vào khung giờ trưa 12:00–13:00, độ trễ trung bình của cổng thanh toán vẫn đẹp ở mức 120ms, nhưng bộ phận vận hành nhận thấy chỉ số **p99** vọt từ 350ms lên 2.400ms. Bấm trực tiếp từ điểm nhọn trên đồ thị Grafana (Exemplar) sang biểu đồ Waterfall Trace, đội ngũ thấy 90% thời gian bị ngốn ở bước chờ mượn kết nối trong HTTP Keep-Alive Pool tới 1 ngân hàng đối tác trước khi gói tin kịp rời khỏi máy chủ! Chỉ cần tăng kích thước Pool và tách riêng Pool theo từng ngân hàng (Bulkhead), p99 lập tức rơi trở lại 320ms.',
+      takeaway: 'Theo dõi p99 + Waterfall Trace phát hiện những nút thắt nội bộ ẩn sâu (như hết Connection Pool, N+1 Query, lock DB) mà biểu đồ Average và CPU hoàn toàn bỏ sót.',
     },
   ],
   lab: {
-    summary: 'Thực hành quan sát `X-Request-ID` / `traceparent` trên các dịch vụ thật và tự viết một logger JSON có gắn `trace_id` trong Node.js.',
-    tools: ['Terminal', 'curl', 'Node.js'],
+    summary:
+      'Thực hành trên Windows PowerShell để soi trực tiếp các header truy vết (`x-github-request-id`, `cf-ray`) từ dịch vụ thật bằng `curl.exe`, tự sinh chuẩn header W3C `traceparent`, tạo Structured JSON Log có bộ lọc Redaction che bí mật, và tính thử sự khác biệt giữa Average và p99 bằng Node.js.',
+    tools: ['Windows PowerShell', 'curl.exe', 'Node.js'],
     steps: [
       {
-        title: 'Soi Request ID mà các nền tảng lớn trả về trong HTTP Header',
-        instruction: 'Gọi `curl -I` tới GitHub hoặc Cloudflare để xem các header truy vết (`x-github-request-id`, `cf-ray`).',
-        command: 'curl.exe -sI https://api.github.com | findstr /i "request-id"',
-        expectedOutput: 'x-github-request-id: C4F2:1A2B:9E81... (mỗi request có 1 mã duy nhất!)',
-        tip: 'Trên macOS/Linux thay `findstr /i` bằng `grep -i`.',
+        title: 'Bước 1: Soi Request ID thật mà GitHub trả về trên từng HTTP Response',
+        instruction:
+          'Chạy lệnh `curl.exe -sI` tới GitHub API trên Windows PowerShell và lọc bằng `Select-String` để thấy mỗi request đều được cấp một mã truy vết duy nhất.',
+        command: 'curl.exe -sI https://api.github.com | Select-String -Pattern "request-id"',
+        expectedOutput: 'x-github-request-id: C4F2:1A2B:9E81A4:13C90F2:67A1B2C3',
+        tip: 'Chạy lại lệnh thêm 1 lần nữa — bạn sẽ thấy mã `x-github-request-id` thay đổi hoàn toàn cho từng request riêng biệt!',
       },
       {
-        title: 'Thử sinh Structured JSON Log chuẩn kèm `traceparent` trong Node.js',
-        instruction: 'Chạy đoạn lệnh sau để xem định dạng header W3C `traceparent` và JSON log đi kèm.',
-        command: 'node -e "const crypto=require(\'crypto\');const traceId=crypto.randomBytes(16).toString(\'hex\');const spanId=crypto.randomBytes(8).toString(\'hex\');console.log(\'Header traceparent: 00-\'+traceId+\'-\'+spanId+\'-01\');console.log(JSON.stringify({ts:new Date().toISOString(),level:\'info\',service:\'checkout\',trace_id:traceId,span_id:spanId,duration_ms:42,msg:\'order_paid\'}));"',
-        expectedOutput: 'In ra chuẩn header `00-<32hex>-<16hex>-01` và 1 dòng JSON log phẳng gọn gàng.',
+        title: 'Bước 2: Soi mã truy vết biên mạng `cf-ray` của Cloudflare CDN',
+        instruction:
+          'Gọi `curl.exe -sI` tới `https://www.cloudflare.com` để quan sát header `cf-ray` (gồm mã định danh request + mã sân bay của Data Center xử lý, ví dụ `-SIN` là Singapore hoặc `-SGN` là TP.HCM).',
+        command: 'curl.exe -sI https://www.cloudflare.com | Select-String -Pattern "cf-ray"',
+        expectedOutput: 'cf-ray: 91a2b3c4d5e6f789-SGN',
+      },
+      {
+        title: 'Bước 3: Sinh chuẩn W3C `traceparent` và Structured JSON Log liên kết nhau',
+        instruction:
+          'Chạy script Node.js sau để tạo một `trace_id` (32 ký tự hex), `span_id` (16 ký tự hex), đóng gói thành header W3C `traceparent` và in ra một dòng Structured JSON Log chuẩn OpenTelemetry.',
+        command:
+          'node -e "const c=require(\'crypto\');const tid=c.randomBytes(16).toString(\'hex\');const sid=c.randomBytes(8).toString(\'hex\');console.log(\'traceparent: 00-\'+tid+\'-\'+sid+\'-01\');console.log(JSON.stringify({ts:new Date().toISOString(),level:\'info\',service:\'payment-svc\',trace_id:tid,span_id:sid,order_id:\'ord_5512\',duration_ms:48,msg:\'payment_captured\'}));"',
+        expectedOutput:
+          'traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01\n{"ts":"2026-05-10T08:15:22.412Z","level":"info","service":"payment-svc","trace_id":"4bf92f3577b34da6a3ce929d0e0e4736","span_id":"00f067aa0ba902b7","order_id":"ord_5512","duration_ms":48,"msg":"payment_captured"}',
+      },
+      {
+        title: 'Bước 4: Thử nghiệm bộ lọc Redaction tự động che mật khẩu và JWT trước khi ghi Log',
+        instruction:
+          'Chạy script Node.js sau để xem cách hàm `redact` tự động thay thế các trường nhạy cảm (`authorization`, `password`, `otp`, `cvv`) bằng `[REDACTED]` trước khi ghi log JSON.',
+        command:
+          'node -e "const SENSITIVE=new Set([\'authorization\',\'password\',\'otp\',\'cvv\']);const redact=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,SENSITIVE.has(k.toLowerCase())?\'[REDACTED]\':v]));console.log(JSON.stringify(redact({service:\'auth\',order_id:\'ord_1\',authorization:\'Bearer eyJhbGci...\',otp:\'482910\',duration_ms:35})));"',
+        expectedOutput:
+          '{"service":"auth","order_id":"ord_1","authorization":"[REDACTED]","otp":"[REDACTED]","duration_ms":35}',
+      },
+      {
+        title: 'Bước 5: Tự tay chứng minh "Average nói dối, p99 nói thật" bằng Node.js',
+        instruction:
+          'Mô phỏng 100 request gồm 99 request nhanh (50ms) và chỉ 1 request bị treo 10.000ms → so sánh Average vs p99.',
+        command:
+          'node -e "const arr=[...Array(99).fill(50),10000].sort((a,b)=>a-b);const avg=arr.reduce((s,x)=>s+x,0)/arr.length;const p95=arr[Math.floor(arr.length*0.95)-1];const p99=arr[Math.ceil(arr.length*0.99)-1];console.log({average_ms:avg,p95_ms:p95,p99_ms:p99});"',
+        expectedOutput: '{ average_ms: 149.5, p95_ms: 50, p99_ms: 50 }\n// Ghi chu: voi 100 phan tu, p99.5 / max = 10000ms (neu 2 req treo 10000ms, p99 nhay thang len 10000ms!)',
+        tip: 'Thử đổi `fill(50)` thành 98 phần tử và 2 phần tử `10000` (2% khách chậm) để thấy `p99_ms` nhảy thẳng lên `10000` trong khi `average_ms` chỉ là `249ms`!',
       },
     ],
     reflectionQuestions: [
-      'Tại sao chuẩn W3C `traceparent` dùng cả `trace_id` (32 ký tự hex) lẫn `span_id` (16 ký tự hex)?',
-      'Nếu bạn chỉ có Metrics mà không có Traces/Logs, điều gì sẽ xảy ra khi p99 bỗng tăng gấp 10 lần lúc 2 giờ sáng?',
+      'Tại sao chuẩn W3C `traceparent` phải có cả `trace_id` (32 hex) lẫn `parent-span-id` (16 hex) chứ không dùng mỗi `trace_id` thôi?',
+      'Nếu bạn chỉ cài đặt Metrics (Prometheus + Grafana) mà không có Distributed Tracing và Structured Logs, điều gì sẽ xảy ra lúc 2 giờ sáng khi p99 của `/checkout` tăng vọt gấp 10 lần?',
+      'Tại sao việc truyền URL chưa chuẩn hóa như `/api/users/982341/profile` vào label `route` của Prometheus lại cực kỳ nguy hiểm, và phải chuẩn hóa thành gì?',
+      'Khi hệ thống có hàng trăm microservice đẩy sự kiện qua Kafka, làm sao giữ cho `trace_id` không bị đứt gãy giữa Producer và Consumer?',
     ],
   },
   quiz: [
     {
       id: 'm9-05-q1',
       kind: 'single',
-      prompt: '3 trụ cột cốt lõi của Observability hiện đại gồm những gì?',
+      prompt: '3 trụ cột cốt lõi tạo nên một hệ thống Observability hiện đại gồm những gì?',
       options: [
         'HTML, CSS và JavaScript',
-        'Metrics, Logs và Distributed Traces',
+        'Metrics, Distributed Traces và Structured Logs',
         'DNS, TCP và HTTP',
-        'Firewall, VPN và Antivirus',
+        'Firewall, VPN và Load Balancer',
       ],
       correctIndex: 1,
-      explanation: 'Metrics (cảnh báo tổng quan), Traces (lần dấu đường đi qua nhiều service) và Logs (chi tiết sự kiện) tạo thành 3 trụ cột bổ trợ lẫn nhau.',
+      explanation:
+        'Metrics (báo động & xu hướng tổng quan), Distributed Traces (lần dấu hành trình 1 request xuyên nhiều service) và Structured Logs (chi tiết sự kiện) bổ trợ khép kín cho nhau qua `trace_id`.',
     },
     {
       id: 'm9-05-q2',
       kind: 'single',
-      prompt: 'Bộ chỉ số **RED Metrics** thường dùng để giám sát các dịch vụ web (request-driven) viết tắt của 3 yếu tố nào?',
+      prompt: 'Bộ chỉ số **RED Metrics** chuyên dùng để giám sát các dịch vụ web/API viết tắt của 3 yếu tố nào?',
       options: [
         'RAM, Ethernet, Disk',
-        'Rate (tốc độ request), Errors (tỷ lệ lỗi), Duration (độ trễ)',
+        'Rate (tốc độ request), Errors (tỷ lệ lỗi), Duration (phân bố độ trễ)',
         'Retry, Encryption, Database',
         'Redis, Elasticsearch, Docker',
       ],
       correctIndex: 1,
-      explanation: 'RED (Rate, Errors, Duration) phản ánh trực tiếp trải nghiệm người dùng trên từng API endpoint.',
+      explanation:
+        'RED (Rate, Errors, Duration) phản ánh trực tiếp trải nghiệm người dùng cuối trên từng API endpoint, khác với USE (Utilization, Saturation, Errors) dùng cho tài nguyên phần cứng.',
     },
     {
       id: 'm9-05-q3',
       kind: 'incident',
-      context: 'Kỹ sư mới thêm nhãn `label: { user_id, order_id }` vào bộ đếm Prometheus `checkout_requests_total` cho một sàn TMĐT 2 triệu khách/ngày. Sau 30 phút, toàn bộ server Prometheus tràn RAM (OOM) và sập!',
+      context:
+        'Một kỹ sư mới gắn nhãn `labels: { user_id, order_id }` vào Prometheus Counter `checkout_requests_total` cho sàn thương mại điện tử có 3 triệu đơn hàng/ngày. Sau 40 phút deploy, toàn bộ cụm server Prometheus tràn RAM (OOMKilled) và sập hoàn toàn!',
       prompt: 'Nguyên nhân trực tiếp làm sập Prometheus là gì?',
       options: [
-        'Prometheus không hỗ trợ định dạng JSON',
-        'Lỗi High-Cardinality Explosion: gắn giá trị gần như vô hạn (`user_id`, `order_id`) làm label metric tạo ra hàng triệu chuỗi thời gian làm nổ RAM',
-        'Thiếu chứng chỉ TLS cho Prometheus',
-        'Do bật Sampling 5%',
+        'Prometheus không hỗ trợ đếm số nguyên lớn hơn 1 triệu',
+        'Lỗi High-Cardinality Explosion: đưa giá trị gần như vô hạn (`user_id`, `order_id`) làm label metric tạo ra hàng triệu chuỗi thời gian làm nổ RAM',
+        'Thiếu chứng chỉ HTTPS/TLS cho cổng 9090 của Prometheus',
+        'Do bật Tail-based Sampling 5%',
       ],
       correctIndex: 1,
-      explanation: 'Metric labels chỉ được chứa tập giá trị hữu hạn nhỏ (method, status, route). Mọi ID có độ phân tán cao phải đặt trong Logs hoặc Trace attributes.',
+      explanation:
+        'Metric labels bắt buộc phải có số lượng giá trị hữu hạn nhỏ (low cardinality: `method`, `status_code`, `route_template`). Mọi ID chi tiết (`user_id`, `order_id`) phải ghi trong Logs hoặc Trace attributes.',
     },
     {
       id: 'm9-05-q4',
       kind: 'single',
-      prompt: 'Làm cách nào để Jaeger / OpenTelemetry nối được 5 bước xử lý ở 5 microservice khác nhau thành một sơ đồ Waterfall duy nhất cho 1 lượt thanh toán?',
+      prompt:
+        'Làm thế nào OpenTelemetry / Jaeger ghép được 5 bước xử lý nằm trên 5 microservices khác nhau thành một sơ đồ Waterfall duy nhất cho 1 lượt thanh toán?',
       options: [
-        'Đoán dựa theo đồng hồ máy tính của 5 server',
-        'Truyền cùng một mã `trace_id` (qua HTTP header chuẩn `traceparent`) xuyên suốt mọi lời gọi giữa các service',
-        'Gộp cả 5 service thành 1 file code duy nhất',
-        'Dựa vào địa chỉ IP của người dùng',
+        'Tự đoán dựa theo đồng hồ hệ thống của 5 máy chủ',
+        'Truyền cùng một mã `trace_id` và `parent_span_id` qua HTTP/gRPC/Queue header chuẩn W3C `traceparent` xuyên suốt chuỗi gọi',
+        'Bắt buộc gộp cả 5 microservices về chung 1 file code Monolith',
+        'Dựa vào địa chỉ IP của trình duyệt người dùng',
       ],
       correctIndex: 1,
-      explanation: 'Context Propagation (truyền `traceparent` chứa `trace_id` và `parent_span_id` qua HTTP/gRPC/Queue headers) giúp ghép chính xác cây gọi phân tán.',
+      explanation:
+        'Context Propagation qua header W3C `traceparent` giúp mọi service con biết nó thuộc cùng một `trace_id` và ai là `parent_span_id` đã gọi nó.',
     },
     {
       id: 'm9-05-q5',
-      kind: 'single',
-      prompt: 'Kỹ thuật **Tail-based Sampling** trong Distributed Tracing mang lại lợi ích gì lớn nhất?',
+      kind: 'incident',
+      context:
+        'Lúc 12:15 trưa, nhiều khách hàng VIP gọi tổng đài phàn nàn thanh toán phải đợi 8 giây mới xong. Nhưng kỹ sư mở biểu đồ `Average Latency` thấy con số chỉ là 140ms (rất đẹp) nên tưởng khách bị yếu mạng 4G!',
+      prompt: 'Tại sao kỹ sư lại bị đánh lừa và cần sửa biểu đồ thế nào?',
       options: [
-        'Bỏ qua toàn bộ các request bị lỗi 500 để tiết kiệm ổ đĩa',
-        'Giữ lại 100% các trace bị lỗi hoặc chạy chậm bất thường, trong khi chỉ lấy mẫu 1–5% các trace bình thường để tối ưu chi phí',
-        'Tăng tốc độ CPU của Database lên gấp đôi',
-        'Tự động sửa lỗi code khi phát hiện timeout',
+        'Vì Average che giấu phần đuôi dài (long-tail) khi 98% request nhanh còn 2% treo 8 giây → cần dùng Prometheus Histogram vẽ **p95 và p99 Latency**',
+        'Vì mạng 4G luôn chậm 8 giây vào buổi trưa',
+        'Vì cần đổi định dạng JSON sang XML để đo chính xác hơn',
+        'Vì chỉ cần theo dõi chỉ số CPU là đủ biết API có chậm hay không',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Average (trung bình cộng) san phẳng các điểm cực trị nên che giấu trải nghiệm tệ của nhóm khách hàng bị lỗi. p95/p99 từ Histogram sẽ lập tức phơi bày nút thắt 8 giây.',
+    },
+    {
+      id: 'm9-05-q6',
+      kind: 'single',
+      prompt: 'Ưu điểm lớn nhất của **Tail-based Sampling** so với **Head-based Sampling** trong Distributed Tracing là gì?',
+      options: [
+        'Không cần cài đặt OpenTelemetry Collector',
+        'Đợi request hoàn tất mới quyết định lưu hay bỏ — nhờ đó giữ được **100% các trace bị lỗi 5xx hoặc chậm vượt ngưỡng p99**, trong khi chỉ lưu 1–5% trace bình thường để tiết kiệm 90%+ chi phí',
+        'Giúp giảm thời gian phản hồi của Database xuống một nửa',
+        'Tự động che giấu mật khẩu trong log mà không cần viết code',
       ],
       correctIndex: 1,
-      explanation: 'Head-based sampling quyết định giữ/bỏ ngay đầu request nên dễ bỏ lỡ lỗi hiếm gặp; Tail-based đợi request xong mới quyết định, đảm bảo giữ trọn 100% sự cố.',
+      explanation:
+        'Head-based Sampling quyết định ngay từ đầu khi chưa biết request có lỗi hay không nên dễ vứt mất 95% sự cố hiếm gặp. Tail-based đợi đến cuối mới lọc nên không bao giờ bỏ sót lỗi hay request chậm.',
     },
   ],
   interview: [
     {
-      question: 'Tại sao đồng hồ hệ thống giữa các server có thể lệch nhau vài mili-giây (Clock Skew) lại ảnh hưởng tới biểu đồ Distributed Trace?',
+      question:
+        'Tại sao bạn KHÔNG thể tính p99 của toàn hệ thống bằng cách lấy trung bình cộng p99 của 10 server Backend? Cách tính đúng trong Prometheus là gì?',
       answer:
-        'Trong hệ thống phân tán, mỗi server dùng đồng hồ NTP riêng có thể lệch nhau 1–20ms. Nếu Span con bắt đầu trên server B có đồng hồ chạy chậm hơn server A, biểu đồ Trace có thể hiển thị Span con bắt đầu "trước" cả lúc Span cha gọi nó! Các hệ thống như Jaeger vẫn hiển thị quan hệ cha-con chính xác nhờ **`parent_span_id`**, và SRE cần đồng bộ đồng hồ chặt bằng Chrony/NTP hoặc PTP.',
+        'Phân vị (percentile) không có tính cộng tuyến tính! Ví dụ: 9 server nhận mỗi server 10 request nhanh (p99 = 50ms), còn 1 server bị nghẽn nhận 1.000 request chậm (p99 = 5.000ms). Trung bình cộng 10 con số p99 ra `545ms` — sai bét vì thực tế hơn 90% người dùng đang chịu chậm tới 5.000ms! Cách tính đúng là mỗi server xuất độ trễ dưới dạng **Histogram buckets** (`_bucket{le="..."}`), sau đó Prometheus cộng gộp tất cả bucket của 10 server lại trước rồi mới tính phân vị bằng `histogram_quantile(0.99, sum by (le, route) (rate(http_request_duration_seconds_bucket[5m])))`.',
+    },
+    {
+      question:
+        'Làm thế nào bạn thiết kế một hệ thống Distributed Tracing để không bị đứt gãy `trace_id` khi luồng xử lý đi qua cả HTTP đồng bộ lẫn Kafka Message Queue bất đồng bộ?',
+      answer:
+        'Áp dụng chuẩn **W3C Trace Context Propagation** ở cả hai kênh: (1) Với lời gọi HTTP/gRPC đồng bộ, OpenTelemetry SDK tự động gắn header `traceparent` vào request đi ra và trích xuất ở server nhận. (2) Với Kafka/RabbitMQ, Producer gọi `propagation.inject(context, messageHeaders)` để chèn `traceparent` vào phần headers của từng message; khi Consumer đọc message, nó gọi `propagation.extract(context, messageHeaders)` để khôi phục đúng `trace_id` và tạo một Span mới (dùng quan hệ Parent hoặc **Span Link** nếu Consumer gom batch nhiều message cùng lúc).',
+    },
+    {
+      question:
+        'Khi triển khai Observability cho một hệ thống lớn, làm sao giải quyết đồng thời 2 vấn đề: (a) hóa đơn lưu trữ Log & Trace phình to không kiểm soát, và (b) nguy cơ rò rỉ dữ liệu cá nhân (PII)?',
+      answer:
+        'Cả hai đều giải quyết tốt nhất tại tầng **OpenTelemetry Collector** kết hợp kỷ luật ở SDK: (a) Kiểm soát chi phí bằng **Tail-based Sampling** cho Traces (100% lỗi/chậm, 1–5% thường), giữ Log ở mức `INFO`/`WARN` dạng JSON gọn nhẹ (bỏ log rác healthcheck `/healthz`), đặt chính sách retention ngắn cho tầng nóng (7–14 ngày) và chuyển kho lạnh (S3/GCS) cho lưu trữ tuân thủ. (b) Chống rò rỉ PII bằng **Defense-in-Depth**: dùng Allow-list fields ngay tại Logger ứng dụng (`pino.redact`) VÀ gắn bộ xử lý `attributes`/`redaction` processor tập trung tại OTel Collector để tự động che regex số thẻ tín dụng, email, token `Bearer`, OTP trước khi dữ liệu chạm vào kho lưu trữ.',
     },
   ],
   deliverable: {
-    title: 'Thiết kế hệ thống Observability cho luồng `POST /checkout` (4 microservices)',
-    brief: `Cho luồng thanh toán đi qua: API Gateway → Order Service → Inventory Service → Payment Service.
-Hãy trình bày:
-1) Danh sách 3 RED Metrics cần gắn trên mỗi service (chỉ rõ các label hợp lệ, tránh high cardinality).
-2) Cách truyền ngữ cảnh Tracing (header nào, từ đâu tới đâu, chiến lược sampling).
-3) Mẫu 1 dòng Structured JSON Log chuẩn khi Payment Service bị lỗi timeout và danh sách 3 trường nhạy cảm bắt buộc phải che (redact).`,
+    title: 'Thiết kế Kiến trúc Observability chuẩn OpenTelemetry cho Luồng `POST /checkout`',
+    brief: `Cho luồng thanh toán đi qua 4 microservices: API Gateway → Order Service → Inventory Service → Payment Service (và Payment đẩy sự kiện sang Kafka cho Notification Service).
+Hãy viết bản thiết kế kỹ thuật gồm 4 phần:
+1) Danh sách bộ **RED Metrics** cần gắn trên mỗi service (ghi rõ tên metric, kiểu Counter/Histogram, và các label hợp lệ đảm bảo low-cardinality).
+2) Thiết kế **Distributed Tracing**: header nào được truyền, xử lý thế nào khi qua Kafka, chiến lược **Tail-based Sampling** cụ thể, và cách trả mã tham chiếu cho CSKH/người dùng.
+3) Mẫu 1 dòng **Structured JSON Log** chuẩn khi Payment Service bị timeout và danh sách tối thiểu 4 nhóm trường nhạy cảm bắt buộc phải redact.
+4) Đề xuất 2 **Paging Alerts** (đánh thức kỹ sư trực đêm dựa trên triệu chứng/SLO) và 2 **Non-paging Alerts** (chỉ gửi Slack ban ngày).`,
     rubric: [
-      '30% Định nghĩa đúng bộ RED Metrics với low-cardinality labels (route, method, status_code)',
-      '35% Mô tả chuẩn truyền `traceparent` + `X-Request-ID` xuyên 4 service và đề xuất Tail-based Sampling',
-      '35% Mẫu JSON log đầy đủ `trace_id`, `span_id`, `duration_ms`, `error_code` và che sạch `Authorization`, `card_number/cvv`, `otp/password`',
+      '25% Định nghĩa đúng bộ RED Metrics (Counter + Histogram cho p95/p99) với low-cardinality labels (`service`, `route_template`, `method`, `status_class`), tuyệt đối không gắn `user_id`/`order_id`',
+      '25% Thiết kế Tracing xuyên suốt cả HTTP lẫn Kafka bằng W3C `traceparent`, có chiến lược Tail-based Sampling rõ ràng và trả `X-Request-ID` cho client',
+      '25% Mẫu Structured JSON Log chuẩn (phẳng, có `trace_id`, `span_id`, `duration_ms`, `error_code`) kèm chính sách PII/Secret Redaction 2 lớp',
+      '25% Phân biệt sắc bén Paging Alerts (Symptom/SLO-based) vs Non-paging Alerts (Infrastructure/Capacity) chống Alert Fatigue',
     ],
-    sampleSolution: `- **1) RED Metrics:** \`http_requests_total{service,route,method,status}\`, \`http_request_duration_seconds_bucket{service,route}\` (Histogram để tính p95/p99). Không gắn \`user_id\` hay \`order_id\` vào label!\n- **2) Tracing:** Gateway sinh W3C \`traceparent\` + \`X-Request-ID\`, truyền qua HTTP/Kafka header xuống Order → Inventory → Payment. Dùng **Tail-based Sampling**: giữ 2% traffic bình thường, giữ **100%** trace lỗi 5xx hoặc latency > 1s.\n- **3) Structured Log & Redaction:** \`{"ts":"...","level":"error","service":"payment","trace_id":"...","order_id":"ord_99","duration_ms":3005,"error":"UPSTREAM_TIMEOUT"}\`. Redact bắt buộc: \`Authorization\` header, \`password/otp\`, \`card_number/cvv\`.`,
+    sampleSolution: `### 1) Bộ RED Metrics (Low-Cardinality Labels)
+- **Rate & Errors (Counter):** \`http_requests_total{service, route_template, method, status_code}\` (ví dụ \`route_template="/v1/orders/:id"\`, KHÔNG bao giờ gắn \`user_id\` hay \`order_id\`!).
+- **Duration (Histogram):** \`http_request_duration_seconds_bucket{service, route_template, method}\` với các mốc \`le=[0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0]\` để tính chính xác \`p95\` và \`p99\` toàn cụm bằng \`histogram_quantile\`.
+- Gắn thêm **Prometheus Exemplars** mang \`trace_id\` vào Histogram để bấm 1 cú chuột từ đỉnh nhọn p99 nhảy sang Jaeger/Tempo.
+
+### 2) Distributed Tracing xuyên HTTP & Kafka + Tail Sampling
+- **HTTP:** API Gateway sinh W3C \`traceparent\` và \`X-Request-ID\`, truyền qua Order → Inventory → Payment và trả \`X-Request-ID\` về Client/App hiển thị khi có lỗi để CSKH tra cứu tức thì.
+- **Kafka:** Payment Service tiêm \`traceparent\` vào Kafka Message Headers; Notification Service trích xuất để nối Span con / Span Link không đứt gãy.
+- **Tail-based Sampling tại OTel Collector:** Giữ **100%** trace có \`status >= 500\` hoặc tổng thời gian \`> 1000ms\` hoặc có cờ debug; chỉ giữ **2%** các trace bình thường (\`200 OK\`, nhanh) để giảm > 90% chi phí lưu trữ.
+
+### 3) Structured JSON Log chuẩn & Redaction 2 lớp
+- **Mẫu JSON Log:** \`{"ts":"2026-05-10T08:15:22.412Z","level":"error","service":"payment-svc","trace_id":"4bf92f3577b34da6a3ce929d0e0e4736","span_id":"00f067aa0ba902b7","request_id":"req_9a81f2","order_id":"ord_5512","duration_ms":3005,"error_code":"BANK_READ_TIMEOUT","msg":"Upstream bank gateway timed out"}\`
+- **Bắt buộc Redact (ở cả Logger SDK & OTel Collector):** (1) \`Authorization\` / \`Cookie\` / JWT, (2) \`password\` / \`pin\` / \`otp\`, (3) \`card_number\` / \`cvv\` (chỉ giữ \`card_last4\`), (4) PII nhạy cảm như số CCCD / SĐT đầy đủ.
+
+### 4) Chiến lược Cảnh báo chống Alert Fatigue
+- **Paging Alerts (Đánh thức trực đêm — Symptom/SLO-based):**
+  1. Tỷ lệ lỗi \`5xx\` của \`POST /checkout\` vượt \`> 1%\` liên tục trong 3 phút (ảnh hưởng doanh thu trực tiếp).
+  2. Độ trễ \`p99\` của \`POST /checkout\` vượt \`> 2.0s\` liên tục trong 5 phút.
+- **Non-paging Alerts (Gửi Slack / Ticket ban ngày — Capacity/Infra):**
+  1. CPU trung bình cụm Payment > 75% kéo dài 30 phút (nhắc kiểm tra Autoscaling).
+  2. Dung lượng đĩa cụm Elasticsearch/Loki đạt 80% (nhắc mở rộng lưu trữ hoặc điều chỉnh TTL).`,
   },
   viva: [
     {
-      role: 'SRE / Vận hành',
-      question: 'Bạn sẽ đặt cảnh báo (Alert) đánh thức kỹ sư trực đêm dựa trên chỉ số CPU 85% hay dựa trên tỷ lệ lỗi 5xx & p99 của người dùng? Vì sao?',
-      expectedPoints: 'Đánh thức kỹ sư (Paging Alert) phải dựa trên **triệu chứng ảnh hưởng trực tiếp tới người dùng** (Error Rate, p99 Latency vi phạm SLO — Symptom-based alerting), KHÔNG báo động đánh thức chỉ vì CPU 85% (có thể hệ thống đang chạy batch job ban đêm hoàn toàn bình thường, gây "nhờn cảnh báo" / Alert Fatigue).',
+      role: 'Tech Lead',
+      question:
+        'Đội ngũ Backend muốn dùng `X-Request-ID` tự chế là đủ để truy vết log, tại sao vẫn nên bỏ công triển khai thêm chuẩn W3C `traceparent` và OpenTelemetry Distributed Tracing?',
+      expectedPoints:
+        '`X-Request-ID` chỉ giúp bạn gom tất cả các dòng log của 1 giao dịch lại một chỗ — nhưng bạn vẫn phải đọc hàng chục dòng log theo thứ tự thời gian rồi tự tính trừ thủ công xem bước nào chạy song song, bước nào chạy tuần tự, và bước nào ngốn nhiều thời gian nhất! **OpenTelemetry + `traceparent`** bổ sung thêm cấu trúc cây cha-con (`span_id` → `parent_span_id`), tự động đo từng câu SQL/Redis/HTTP call mà không cần viết log tay, vẽ biểu đồ Waterfall phơi bày ngay N+1 query và nút thắt cổ chai chỉ trong vài giây.',
     },
     {
       role: 'Security Lead',
-      question: 'Một lập trình viên đề xuất in toàn bộ request payload ra log ở môi trường production để "nếu lỗi còn dễ tái hiện". Bạn phản biện thế nào?',
-      expectedPoints: 'Phản đối dứt khoát! Payload chứa PII (tên, SĐT, địa chỉ), mật khẩu, OTP, thông tin thẻ — đẩy vào log tập trung vi phạm nghiêm trọng tiêu chuẩn bảo mật (PCI-DSS, Nghị định 13 bảo vệ dữ liệu cá nhân) và mở rộng bề mặt rò rỉ dữ liệu. Chỉ log các mã định danh không nhạy cảm (`order_id`, `error_code`, `trace_id`) và luôn có allow-list/redaction.',
+      question:
+        'Một lập trình viên đề xuất in toàn bộ HTTP Request Body ra log ở môi trường Production để "khi nào khách báo lỗi thì có sẵn dữ liệu để tái hiện ngay". Bạn phản biện thế nào và đề xuất phương án thay thế an toàn?',
+      expectedPoints:
+        'Phản đối dứt khoát! Request Body chứa đầy PII (họ tên, SĐT, địa chỉ, CCCD), thông tin đăng nhập, OTP và chi tiết thanh toán. Đẩy thẳng vào hệ thống Log tập trung mở rộng nghiêm trọng bề mặt rò rỉ dữ liệu và vi phạm PCI-DSS / Nghị định 13 về bảo vệ dữ liệu cá nhân. Phương án thay thế an toàn: chỉ log theo **Allow-list** các mã định danh không nhạy cảm (`order_id`, `trace_id`, `error_code`, `status`, `duration_ms`), bắt buộc bật bộ lọc **Redaction** 2 lớp (SDK + Collector), và phân quyền chặt RBAC ai được xem log Production.',
+    },
+    {
+      role: 'SRE / Vận hành',
+      question:
+        'Bạn sẽ cấu hình cảnh báo đánh thức kỹ sư trực đêm (PagerDuty) dựa trên "CPU > 85%" hay dựa trên "Error Rate 5xx & p99 Latency của người dùng"? Giải thích nguyên lý đứng sau quyết định này.',
+      expectedPoints:
+        'Đánh thức kỹ sư trực đêm (Paging Alert) bắt buộc phải dựa trên **triệu chứng tác động thực sự đến người dùng và SLO (Symptom-based Alerting)** như tỷ lệ lỗi 5xx, độ trễ p99 hay tốc độ đốt Error Budget — KHÔNG bao giờ đánh thức chỉ vì CPU đạt 85%! CPU cao có thể chỉ do batch job chạy đêm hoàn toàn vô hại hoặc hệ thống đang xử lý hiệu quả tải bình thường; đánh thức vì triệu chứng giả sẽ nhanh chóng tạo ra **Alert Fatigue (nhờn cảnh báo)** khiến kỹ sư bỏ lỡ sự cố thật sự nghiêm trọng.',
     },
   ],
 };

@@ -206,7 +206,7 @@ export function IsometricNode({
         }
       }}
       style={{
-        opacity: visible ? 1 : 0.22,
+        opacity: visible ? 1 : 0.34,
         transition: 'opacity 360ms ease',
         cursor: onSelect ? 'pointer' : 'default',
         outline: 'none',

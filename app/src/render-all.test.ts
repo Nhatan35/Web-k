@@ -9,6 +9,7 @@ import { LabView } from './components/LabView';
 import { StepPanel } from './components/StepPanel';
 import { QuizEngine } from './quiz/QuizEngine';
 import { MentorView } from './components/MentorView';
+import { PracticalGoalCard } from './components/PracticalGoalCard';
 
 const noop = () => {};
 
@@ -25,6 +26,13 @@ describe('Render all 6 tabs of all 69 lessons without crashes or leaked markdown
   for (const lesson of LESSONS) {
     it(`${lesson.slug}`, () => {
       const views: Record<string, string> = {
+        goal: renderToStaticMarkup(
+          createElement(PracticalGoalCard, {
+            lesson,
+            defaultExpanded: true,
+            onNavigateGlossary: noop,
+          })
+        ),
         theory: renderToStaticMarkup(
           createElement(TheoryView, { lesson, onNavigateGlossary: noop, onNextTab: noop })
         ),

@@ -70,7 +70,7 @@ function TermToken({
  * Supports inline `code/term` tokens, **bold** (including nested backticks), and *italic*.
  */
 export function RichText({ text, onNavigateGlossary, interactive = true }: RichTextProps) {
-  const parts = text.split(/(`[^`]+`|\*\*[^*]+\*\*|\*[^*\n]+\*)/g);
+  const parts = text.split(/(`[^`]+`|\*\*(?:`[^`]+`|[^*])+\*\*|\*(?!\s)(?:`[^`]+`|[^*\n])+(?<!\s)\*)/g);
   return (
     <>
       {parts.map((part, idx) => {
