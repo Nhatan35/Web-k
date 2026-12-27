@@ -53,7 +53,9 @@ export const m1_02_ip_subnet_nat: Lesson = {
       body: 'Mọi thiết bị muốn trao đổi gói tin trên Internet đều cần một "số nhà" duy nhất gọi là **địa chỉ IP**. Khi Internet mới ra đời thập niên 1980, các kỹ sư chọn chuẩn `IPv4` dài 32 bit — tức tối đa **2³² ≈ 4,3 tỷ** địa chỉ. Ngày nay thế giới có hơn 20 tỷ điện thoại, laptop, camera, tivi thông minh nên kho IPv4 đã cạn sạch từ nhiều năm trước.',
       visibleNodes: ['laptop', 'phone', 'server'],
       highlight: ['laptop', 'phone'],
-      packets: [],
+      packets: [
+        { from: 'laptop', to: 'server', type: 'error', label: 'Xin cấp IP Public → HẾT KHO IPv4!' },
+      ],
       metrics: { 'Tổng IPv4': '4,3 tỷ (2³²)', 'Thiết bị toàn cầu': '> 20 tỷ' },
     },
     {
@@ -63,7 +65,9 @@ export const m1_02_ip_subnet_nat: Lesson = {
       body: 'Máy tính lưu IPv4 dưới dạng 32 số nhị phân `0` và `1`. Để con người đọc được, người ta chia 32 bit thành **4 nhóm 8 bit** (gọi là 4 octet), ngăn bằng dấu chấm — ví dụ `192.168.1.10`. Vì 8 bit có đúng **2⁸ = 256** tổ hợp (từ `0` đến `255`), một địa chỉ IPv4 hợp lệ không bao giờ chứa số lớn hơn `255`.',
       visibleNodes: ['laptop', 'server'],
       highlight: ['laptop'],
-      packets: [],
+      packets: [
+        { from: 'laptop', to: 'server', type: 'request', label: '192.168.1.10 → 143.92.73.10' },
+      ],
       metrics: { 'Độ dài IPv4': '32 bit (4 × 8 bit)', 'Giá trị mỗi số': '0 – 255' },
     },
     {
@@ -417,12 +421,12 @@ Khi gói trả về tới 113.190.45.2:60002 → Router tra bảng → đổi đ
       kind: 'single',
       prompt: 'Chức năng cốt lõi của NAT / PAT trên Router Wi-Fi gia đình là gì?',
       options: [
-        'Tăng tốc độ CPU của laptop khi lướt web',
-        'Dịch giữa nhiều IP Private trong nhà và 1 địa chỉ IP Public dùng chung ra Internet kèm ánh xạ cổng',
-        'Chuyển tên miền shopee.vn thành địa chỉ IP',
-        'Mã hóa toàn bộ mật khẩu đăng nhập ngân hàng',
+        'Tự động cấp phát IP Private, Subnet Mask và Default Gateway cho thiết bị mới',
+        'Phân giải tên miền web thành địa chỉ IPv4/IPv6 và lưu đệm cho cả mạng LAN',
+        'Dịch nhiều IP Private nội bộ sang chung 1 IP Public kèm ánh xạ cổng',
+        'Mã hóa toàn bộ gói tin đi qua cổng WAN để nhà mạng ISP không đọc được nội dung',
       ],
-      correctIndex: 1,
+      correctIndex: 2,
       explanation: 'NAT/PAT thay IP nguồn Private thành IP Public của Router (kèm cổng duy nhất trong bảng NAT) khi đi ra, và tra bảng đổi ngược lại khi phản hồi quay về.',
     },
     {
@@ -439,12 +443,12 @@ Khi gói trả về tới 113.190.45.2:60002 → Router tra bảng → đổi đ
       context: 'Bạn chạy web thử nghiệm trên laptop tại `http://127.0.0.1:5173`. Bạn mở điện thoại đang bắt chung Wi-Fi nhà, gõ `http://127.0.0.1:5173` thì trình duyệt báo "Connection refused".',
       prompt: 'Nguyên nhân chính xác nhất là gì?',
       options: [
-        'Điện thoại không hỗ trợ giao thức HTTP',
-        'Địa chỉ `127.0.0.1` trên điện thoại trỏ về chính chiếc điện thoại đó chứ không phải laptop của bạn',
-        'Cổng 5173 bị chặn mặc định trên mọi điện thoại',
-        'Cần phải đăng ký IPv6 tĩnh mới mở được web nội bộ',
+        '`127.0.0.1` trên điện thoại trỏ về chính điện thoại, không phải laptop',
+        'Router Wi-Fi gia đình mặc định chặn mọi lưu lượng HTTP dùng cổng lớn hơn 1024',
+        'Trình duyệt di động không cho mở HTTP thường nếu thiếu chứng chỉ SSL/TLS hợp lệ',
+        'Điện thoại và laptop khác dải Subnet nên cần mở Port Forwarding trên Router',
       ],
-      correctIndex: 1,
+      correctIndex: 0,
       explanation: '`127.0.0.1` luôn là loopback của chính thiết bị đang gõ. Muốn vào từ điện thoại, server trên laptop phải bind `0.0.0.0`, mở Windows Firewall cổng 5173, và điện thoại gõ IP LAN của laptop (ví dụ `http://192.168.1.10:5173`).',
     },
     {
@@ -453,12 +457,12 @@ Khi gói trả về tới 113.190.45.2:60002 → Router tra bảng → đổi đ
       context: 'Bạn tự cấu hình Port Forwarding cổng 8080 trên Router nhà để bạn bè ngoài Internet vào xem demo web chạy trên máy bàn. Tuy nhiên khi vào trang quản trị Router bạn thấy IP cổng WAN là `100.64.22.15`, trong khi chạy `curl.exe -4 https://ifconfig.me` lại ra `113.190.88.12`.',
       prompt: 'Vì sao bạn bè ngoài Internet vẫn không truy cập được vào máy bạn?',
       options: [
-        'Cổng 8080 không thể dùng cho web',
-        'Đường truyền nhà bạn đang nằm sau lớp CGNAT (Double NAT) của nhà mạng ISP nên không có IP Public trực tiếp',
-        'Lệnh curl.exe bị lỗi trả sai địa chỉ IP',
-        'Do máy bàn thiếu địa chỉ localhost',
+        'Cổng 8080 chỉ dùng cho mạng nội bộ, muốn truy cập từ Internet phải đổi về cổng 80',
+        'IP Public của nhà mạng bị đổi động quá nhanh nên bảng định tuyến chưa kịp cập nhật',
+        'Server trên máy bàn chỉ hỗ trợ IPv4 trong khi lệnh `curl.exe` trả về IP qua proxy',
+        'Đường truyền nằm sau lớp CGNAT của ISP nên không có IP Public riêng',
       ],
-      correctIndex: 1,
+      correctIndex: 3,
       explanation: 'Dải `100.64.0.0/10` là dải CGNAT chuẩn (RFC 6598). Vì Router nhà bạn nằm sau thêm 1 lớp NAT của nhà mạng, Port Forwarding tại nhà không có tác dụng — cần dùng Cloudflare Tunnel, Tailscale hoặc yêu cầu ISP cấp IP Public.',
     },
     {

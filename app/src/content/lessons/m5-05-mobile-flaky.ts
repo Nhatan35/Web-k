@@ -9,6 +9,7 @@ export const m5_05_mobile_flaky: Lesson = {
   subtitle: 'Thiết kế ứng dụng sống sót qua thang máy, hầm gửi xe và cú chuyển Wi-Fi → 4G nhờ Hàng đợi Offline (Outbox), chống trùng tin (`client_msg_id`), giữ thứ tự và Exponential Backoff.',
   minutes: 20,
   level: 'intermediate',
+  simulator: 'retry-idempotency',
   practicalGoal: {
     goal: 'Sau bài học này, bạn đủ khả năng thiết kế và sửa lỗi luồng gửi dữ liệu cho app di động/web trên mạng 4G chập chờn — đảm bảo không bao giờ mất tin nhắn, không gửi trùng đơn hàng/chuyển khoản và không tự tạo bão DDoS đánh sập Server khi mạng hồi phục.',
     applications: [
@@ -215,20 +216,24 @@ export const m5_05_mobile_flaky: Lesson = {
         heading: '1. Bản chất tàn khốc của mạng di động: Half-Open TCP & Network Handover',
         paragraphs: [
           'Trong môi trường di động, sự cố mạng hiếm khi xảy ra một cách "lịch sự". Khi điện thoại bước vào thang máy kín sóng, không có gói TCP `FIN` hay `RST` nào được gửi về cả hai phía. Kết quả là cả Client lẫn Server đều rơi vào trạng thái **Half-Open Connection (Kết nối ma)**: socket vẫn báo đang mở, nhưng mọi gói tin gửi đi đều rơi vào hố đen cho tới khi cơ chế truyền lại của nhân hệ điều hành chạm ngưỡng timeout (thường mất 30–120 giây!).',
-          'Một tình huống phổ biến khác là **Network Handover**: bạn bước ra khỏi cửa quán cà phê, điện thoại tự chuyển từ Wi-Fi sang 4G. Vì địa chỉ IP nguồn thay đổi đột ngột, kết nối TCP cũ (vốn bị trói chặt vào cặp 4-tuple `Client IP:Port ↔ Server IP:Port`) lập tức trở thành xác sống. Để xử lý nhanh trong vòng 1–2 giây, ứng dụng di động phải lắng nghe trực tiếp sự kiện đổi mạng từ hệ điều hành (`NWPathMonitor` trên iOS, `ConnectivityManager` trên Android) để đóng socket cũ ngay lập tức, đồng thời chạy Heartbeat Ping/Pong ngắn khi ứng dụng đang mở.',
+          'Một tình huống phổ biến khác là **Network Handover**: bạn bước ra khỏi cửa quán cà phê, điện thoại tự chuyển từ Wi-Fi sang 4G. Vì địa chỉ IP nguồn thay đổi đột ngột, kết nối TCP cũ (vốn bị trói chặt vào cặp 4-tuple `Client IP:Port ↔ Server IP:Port`) lập tức trở thành xác sống.',
+          'Để xử lý nhanh trong vòng 1–2 giây, ứng dụng di động phải lắng nghe trực tiếp sự kiện đổi mạng từ hệ điều hành (`NWPathMonitor` trên iOS, `ConnectivityManager` trên Android) để đóng socket cũ ngay lập tức, đồng thời chạy Heartbeat Ping/Pong ngắn khi ứng dụng đang mở.',
         ],
       },
       {
         heading: '2. Mô hình Offline-First: Outbox Queue, Optimistic UI & Tách làn ưu tiên',
         paragraphs: [
-          'Để ứng dụng mang lại cảm giác phản hồi tức thì 0 ms kể cả dưới hầm gửi xe, các kỹ sư di động áp dụng kiến trúc **Offline-First**. Mọi thao tác ghi của người dùng (gửi tin nhắn, xác nhận đã giao hàng, thả tim) đều không gọi mạng trực tiếp mà đi qua 2 bước tách biệt: (1) Ghi ngay bản ghi vào bảng **Outbox cục bộ** (SQLite/Room/CoreData trên mobile hoặc IndexedDB trên web) với một `client_msg_id` sinh sẵn và cập nhật giao diện tức thì (**Optimistic UI**); (2) Một tiến trình nền (**Sync Worker**) chịu trách nhiệm đọc Outbox và đẩy lên Server bất cứ khi nào có sóng.',
-          'Một chi tiết kiến trúc tinh tế rất hay bị bỏ sót là **tách làn hàng đợi (Priority Lanes)**. Nếu người dùng đang ở khu vực sóng yếu và gửi 1 bức ảnh nặng 12 MB rồi nhắn ngay câu *"Em gửi hợp đồng ạ"*, việc dồn cả hai vào cùng 1 hàng đợi FIFO duy nhất sẽ khiến bức ảnh 12 MB bị tắc làm kẹt luôn toàn bộ tin nhắn chữ phía sau. Hệ thống chuẩn luôn tách riêng **làn Text/Control ưu tiên cao** và **làn Media nền** (có nén ảnh trước khi gửi và hỗ trợ **Resumable Upload** tải tiếp phần dở dang khi đứt sóng).',
+          'Để ứng dụng mang lại cảm giác phản hồi tức thì 0 ms kể cả dưới hầm gửi xe, các kỹ sư di động áp dụng kiến trúc **Offline-First**.',
+          'Mọi thao tác ghi của người dùng (gửi tin nhắn, xác nhận đã giao hàng, thả tim) đều không gọi mạng trực tiếp mà đi qua 2 bước tách biệt: (1) Ghi ngay bản ghi vào bảng **Outbox cục bộ** (SQLite/Room/CoreData trên mobile hoặc IndexedDB trên web) với một `client_msg_id` sinh sẵn và cập nhật giao diện tức thì (**Optimistic UI**); (2) Một tiến trình nền (**Sync Worker**) chịu trách nhiệm đọc Outbox và đẩy lên Server bất cứ khi nào có sóng.',
+          'Một chi tiết kiến trúc tinh tế rất hay bị bỏ sót là **tách làn hàng đợi (Priority Lanes)**. Nếu người dùng đang ở khu vực sóng yếu và gửi 1 bức ảnh nặng 12 MB rồi nhắn ngay câu *"Em gửi hợp đồng ạ"*, việc dồn cả hai vào cùng 1 hàng đợi FIFO duy nhất sẽ khiến bức ảnh 12 MB bị tắc làm kẹt luôn toàn bộ tin nhắn chữ phía sau.',
+          'Hệ thống chuẩn luôn tách riêng **làn Text/Control ưu tiên cao** và **làn Media nền** (có nén ảnh trước khi gửi và hỗ trợ **Resumable Upload** tải tiếp phần dở dang khi đứt sóng).',
         ],
       },
       {
         heading: '3. Thuật toán Exponential Backoff + Full Jitter chống bão Thundering Herd',
         paragraphs: [
-          'Giả sử cụm Load Balancer của bạn gặp sự cố khởi động lại trong 20 giây khiến 100.000 ứng dụng di động cùng mất kết nối một lúc. Nếu mọi app đều đặt lịch thử lại cố định mỗi 2 giây — hoặc thậm chí dùng Exponential Backoff thuần (`1s → 2s → 4s → 8s`) nhưng **không có Jitter** — thì toàn bộ 100.000 máy sẽ hành quân đồng bộ, cùng đồng loạt nã 100.000 gói bắt tay TLS vào Server đúng giây thứ 1, giây thứ 3 và giây thứ 7! Các đợt sóng xung kích đồng bộ này gọi là **Thundering Herd (Bão đàn thú)** và đủ sức đánh sập lại hệ thống vừa hồi phục.',
+          'Giả sử cụm Load Balancer của bạn gặp sự cố khởi động lại trong 20 giây khiến 100.000 ứng dụng di động cùng mất kết nối một lúc.',
+          'Nếu mọi app đều đặt lịch thử lại cố định mỗi 2 giây — hoặc thậm chí dùng Exponential Backoff thuần (`1s → 2s → 4s → 8s`) nhưng **không có Jitter** — thì toàn bộ 100.000 máy sẽ hành quân đồng bộ, cùng đồng loạt nã 100.000 gói bắt tay TLS vào Server đúng giây thứ 1, giây thứ 3 và giây thứ 7! Các đợt sóng xung kích đồng bộ này gọi là **Thundering Herd (Bão đàn thú)** và đủ sức đánh sập lại hệ thống vừa hồi phục.',
           'Bằng cách thêm **Full Jitter** (lấy ngẫu nhiên đều trong khoảng từ `0` đến trần `min(maxCap, base × 2ⁿ)`), các yêu cầu tái kết nối được rải phẳng hoàn toàn theo thời gian, vừa bảo vệ CPU Server vừa tiết kiệm pin cho điện thoại khi nằm lâu trong vùng mất sóng:',
         ],
         code: {
@@ -257,7 +262,8 @@ function isRetryableError(statusCode?: number): boolean {
       {
         heading: '4. Chống trùng, Giữ thứ tự, Delta Sync & Bước nhảy QUIC (HTTP/3)',
         paragraphs: [
-          'Trong hệ thống phân tán qua mạng không tin cậy, bài toán "Hai vị tướng" (Two Generals Problem) chứng minh ta không thể đạt Exactly-Once ở tầng mạng — khi gói `ACK` bị rớt, Client bắt buộc phải gửi lại. Cách duy nhất để đạt **Exactly-Once hiệu quả** là kết hợp gửi ít nhất 1 lần (**At-Least-Once**) ở Client với **khử trùng Idempotent** ở Server dựa trên `client_msg_id` bất biến. Đồng thời, thứ tự tin nhắn bắt buộc phải do Server chốt bằng `server_seq` thay vì tin vào đồng hồ thiết bị người dùng:',
+          'Trong hệ thống phân tán qua mạng không tin cậy, bài toán "Hai vị tướng" (Two Generals Problem) chứng minh ta không thể đạt Exactly-Once ở tầng mạng — khi gói `ACK` bị rớt, Client bắt buộc phải gửi lại.',
+          'Cách duy nhất để đạt **Exactly-Once hiệu quả** là kết hợp gửi ít nhất 1 lần (**At-Least-Once**) ở Client với **khử trùng Idempotent** ở Server dựa trên `client_msg_id` bất biến. Đồng thời, thứ tự tin nhắn bắt buộc phải do Server chốt bằng `server_seq` thay vì tin vào đồng hồ thiết bị người dùng:',
         ],
         table: {
           headers: ['Kỹ thuật', 'Bài toán giải quyết', 'Cách triển khai chuẩn Production'],
@@ -418,12 +424,12 @@ function isRetryableError(statusCode?: number): boolean {
       kind: 'single',
       prompt: 'Mục đích cốt lõi của trường `client_msg_id` (Idempotency Key) khi gửi tin nhắn hoặc tạo đơn hàng trên mạng di động là gì?',
       options: [
-        'Mã hóa nội dung tin nhắn thay cho giao thức TLS/HTTPS',
-        'Giúp Server nhận diện và loại bỏ các bản sao bị gửi lặp lại khi Client tự động retry do rớt gói phản hồi ACK',
-        'Tự động sắp xếp tin nhắn theo múi giờ đồng hồ điện thoại của người gửi',
-        'Nén kích thước gói tin giảm 50% băng thông mạng 4G',
+        'Giúp Backend xác minh thứ tự thời gian phát sinh tin nhắn chính xác theo đồng hồ điện thoại gửi',
+        'Giúp giao thức QUIC nhận diện đúng kết nối cũ để không bị đứt phiên khi chuyển từ Wi-Fi sang 4G',
+        'Giúp Server nhận diện và khử trùng các bản gửi lặp khi Client retry do rớt ACK',
+        'Giúp ứng dụng tự động nén gộp nhiều tin nhắn trong Outbox thành một gói HTTP duy nhất cho nhẹ',
       ],
-      correctIndex: 1,
+      correctIndex: 2,
       explanation: 'Khi gói ACK bị rớt trên mạng di động, Client bắt buộc phải retry; việc giữ nguyên `client_msg_id` qua các lần gửi lại giúp Backend kiểm tra `UNIQUE` và khử trùng tuyệt đối 100%.',
     },
     {
@@ -432,12 +438,12 @@ function isRetryableError(statusCode?: number): boolean {
       context: 'Một ứng dụng đặt đồ ăn gặp sự cố rớt cụm Load Balancer trong 20 giây khiến 80.000 app di động mất kết nối đồng loạt. Code mobile đặt thời gian thử kết nối lại cố định `2 giây` không có backoff hay jitter. Sau khi kỹ sư khởi động lại Load Balancer, hệ thống lập tức sập lại ngay sau 3 giây!',
       prompt: 'Hiện tượng này gọi là gì và giải pháp phòng chống triệt để phía Client là gì?',
       options: [
-        'Lỗi DNS Cache Poisoning → cần đổi nhà cung cấp tên miền',
-        'Hiện tượng **Thundering Herd (Bão tái kết nối)** → áp dụng **Exponential Backoff kèm Full Jitter** để giãn đều các đợt thử lại',
-        'Lỗi đầy bộ nhớ IndexedDB → cần xóa toàn bộ dữ liệu Outbox của khách',
-        'Lỗi chứng chỉ TLS hết hạn → cần chuyển sang HTTP không mã hóa',
+        '**Thundering Herd** → áp dụng **Exponential Backoff kèm Full Jitter** khi thử lại',
+        '**Head-of-Line Blocking** → chuyển toàn bộ endpoint đăng nhập và đồng bộ sang giao thức UDP thuần',
+        '**Half-open TCP Leak** → tăng thời gian `proxy_read_timeout` trên Load Balancer lên 10 phút cố định',
+        '**Split-Brain Sync** → xóa sạch hàng đợi Outbox cục bộ mỗi khi ứng dụng phát hiện lỗi 503',
       ],
-      correctIndex: 1,
+      correctIndex: 0,
       explanation: '80.000 thiết bị cùng nã kết nối đồng loạt mỗi 2 giây tạo ra cơn bão Thundering Herd đánh gục Server vừa khởi động. Exponential Backoff + Full Jitter làm phẳng lưu lượng tái kết nối một cách hiệu quả.',
     },
     {
@@ -445,12 +451,12 @@ function isRetryableError(statusCode?: number): boolean {
       kind: 'single',
       prompt: 'Vì sao KHÔNG NÊN dùng thời gian `Date.now()` lấy từ điện thoại người dùng làm căn cứ duy nhất để sắp xếp thứ tự tin nhắn trong phòng chat?',
       options: [
-        'Vì hàm `Date.now()` tiêu thụ quá nhiều CPU trên điện thoại',
-        'Vì đồng hồ trên từng điện thoại có thể bị chỉnh sai hoặc lệch (Clock Skew), gây đảo lộn thứ tự hội thoại → nên dùng số thứ tự do Server ấn định (`server_seq`)',
-        'Vì hệ điều hành iOS không hỗ trợ múi giờ GMT+7 của Việt Nam',
-        'Vì định dạng JSON không truyền được số nguyên 64-bit',
+        'Vì hàm `Date.now()` chỉ trả về độ chính xác theo giây nên nhiều tin nhắn gửi nhanh sẽ trùng mốc',
+        'Vì mỗi hệ điều hành iOS và Android dùng chuẩn múi giờ Epoch khác nhau nên không so sánh trực tiếp được',
+        'Vì giá trị số nguyên mili-giây của `Date.now()` vượt quá giới hạn lưu trữ trong định dạng JSON',
+        'Vì đồng hồ từng thiết bị có thể lệch (Clock Skew) → phải dùng `server_seq` từ Server',
       ],
-      correctIndex: 1,
+      correctIndex: 3,
       explanation: 'Đồng hồ thiết bị đầu cuối luôn không đáng tin cậy (Clock Skew). Server phải là nguồn chân lý duy nhất để ấn định thứ tự `server_seq` thống nhất cho mọi thành viên trong phòng.',
     },
     {
@@ -458,12 +464,12 @@ function isRetryableError(statusCode?: number): boolean {
       kind: 'single',
       prompt: 'Giao thức vận chuyển hiện đại nào cho phép giữ nguyên kết nối đang mở ngay cả khi điện thoại chuyển từ Wi-Fi sang 4G (thay đổi địa chỉ IP)?',
       options: [
-        'TCP thuần (HTTP/1.1)',
-        'UDP thuần không có lớp phiên',
-        'QUIC (nền tảng của HTTP/3) nhờ tính năng Connection Migration định danh kết nối bằng `Connection ID` thay vì cặp IP:Port',
-        'FTP truyền thống',
+        'HTTP/2 trên TCP nhờ tính năng Multiplexing tự động nối lại stream khi đổi địa chỉ IP mới',
+        'QUIC (HTTP/3) nhờ Connection Migration định danh phiên bằng `Connection ID`',
+        'WebSocket (`wss://`) nhờ cơ chế Ping/Pong giữ nguyên 4-tuple socket xuyên qua hai nhà mạng',
+        'TLS 1.3 Session Resumption trên TCP giúp gói tin tiếp tục chảy không cần bắt tay lại khi đổi IP',
       ],
-      correctIndex: 2,
+      correctIndex: 1,
       explanation: 'TCP bị trói chặt vào 4-tuple IP:Port nên đổi IP là đứt phiên. QUIC/HTTP/3 dùng `Connection ID` độc lập với IP nên hỗ trợ Connection Migration mượt mà khi đổi Wi-Fi ↔ 4G.',
     },
     {
@@ -472,12 +478,12 @@ function isRetryableError(statusCode?: number): boolean {
       context: 'Một app giao hàng có tính năng lưu thao tác vào Outbox SQLite. Có một đơn hàng bị khách hủy trên hệ thống nên API Backend trả về `400 Bad Request` (`ORDER_ALREADY_CANCELLED`). Tuy nhiên Sync Worker của app không kiểm tra mã lỗi mà đưa bản ghi đó vào vòng lặp Retry vô tận ở đầu hàng đợi FIFO.',
       prompt: 'Hậu quả nghiêm trọng nào đang xảy ra và cách sửa đúng kiến trúc là gì?',
       options: [
-        'Không có hậu quả gì vì Exponential Backoff sẽ tự biến lỗi `400` thành `200 OK` sau 5 lần thử',
-        'Xảy ra lỗi **Poison Pill** làm tắc nghẽn toàn bộ các đơn hàng hợp lệ đứng sau trong Outbox và đốt pin/Server → chỉ retry lỗi tạm thời (mất mạng, `429`, `5xx`), còn lỗi nghiệp vụ `400/422` phải đánh dấu `FAILED` và bỏ qua ngay',
-        'Cần xóa luôn bảng Outbox để chuyển sang gọi mạng trực tiếp không lưu cục bộ',
-        'Cần tăng thời gian timeout lên 10 phút cho tất cả request',
+        'Tốc độ đồng bộ chỉ chậm đi đôi chút vì Exponential Backoff sẽ tự giãn lịch cho các đơn phía sau',
+        'Cơ sở dữ liệu SQLite tự động khóa chỉ đọc sau 10 lần retry nên cần xóa bảng Outbox và gọi trực tiếp',
+        'Gây lỗi **Poison Pill** làm tắc cả Outbox → chỉ retry lỗi tạm thời, đánh dấu `FAILED` `400/422`',
+        'Gây lỗi **Duplicate Order** → chỉ cần sinh lại `Idempotency-Key` mới ở mỗi vòng retry là hết tắc',
       ],
-      correctIndex: 1,
+      correctIndex: 2,
       explanation: 'Lỗi nghiệp vụ `400/422` sẽ không bao giờ tự thành công dù retry 1.000 lần; nếu không tách loại ra khỏi hàng đợi sẽ biến thành Poison Pill làm kẹt cả Outbox.',
     },
     {
@@ -485,12 +491,12 @@ function isRetryableError(statusCode?: number): boolean {
       kind: 'single',
       prompt: 'Kỹ thuật nào giúp người dùng bấm gửi tin nhắn ngay trong thang máy mất sóng mà giao diện vẫn phản hồi tức thì 0 ms và tin vẫn tự bay đi kể cả khi họ tắt hẳn app rồi mở lại?',
       options: [
-        'Dựa vào `navigator.onLine` rồi khóa cứng toàn bộ giao diện ứng dụng',
-        'Kết hợp **Optimistic UI** (hiển thị ngay lập tức) với **Local Outbox Queue** lưu bền vững xuống SQLite/IndexedDB để đồng bộ nền',
-        'Chuyển sang Short Polling gọi API mỗi 100 mili-giây',
-        'Lưu tin nhắn vào biến RAM tạm thời của JavaScript',
+        'Kết hợp **Optimistic UI** với **Local Outbox Queue** lưu bền vững xuống SQLite/IndexedDB',
+        'Dùng biến state trong RAM kết hợp hàm `setInterval` kiểm tra `navigator.onLine` mỗi 500 mili-giây',
+        'Gửi thẳng tin nhắn qua `navigator.sendBeacon()` vì API này tự lưu dữ liệu vào ổ đĩa khi tắt app',
+        'Bật chế độ HTTP/3 Zero-RTT để trình duyệt tự đệm toàn bộ gói tin chưa gửi qua các lần khởi động lại',
       ],
-      correctIndex: 1,
+      correctIndex: 0,
       explanation: 'Biến RAM sẽ mất sạch khi tắt app; chỉ có kết hợp Optimistic UI + Outbox lưu trên ổ đĩa cục bộ (SQLite/IndexedDB) mới vừa đạt 0 ms trễ vừa bền vững dữ liệu.',
     },
   ],

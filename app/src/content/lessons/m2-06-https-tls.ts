@@ -515,10 +515,10 @@ curl failed to verify the legitimacy of the server and therefore could not estab
       kind: 'single',
       prompt: 'Tại sao `TLS` kết hợp cả mã hóa bất đối xứng và mã hóa đối xứng thay vì chỉ dùng 1 loại?',
       options: [
-        'Vì trình duyệt hiện đại không còn hỗ trợ mã hóa đối xứng',
-        'Dùng bất đối xứng (an toàn khi trao đổi qua mạng mở & xác thực) lúc bắt tay để thiết lập khóa phiên, rồi dùng đối xứng (AES — siêu nhanh) để mã hóa toàn bộ dữ liệu',
-        'Để làm tăng độ trễ mạng nhằm chống DDoS',
-        'Chỉ để tương thích ngược với Windows XP',
+        'Vì mã hóa bất đối xứng chỉ xử lý được văn bản HTTP Headers, còn mã hóa đối xứng dùng riêng cho phần Body',
+        'Dùng bất đối xứng để xác thực và trao khóa phiên lúc bắt tay, rồi dùng đối xứng AES để mã hóa nhanh',
+        'Vì trình duyệt hiện đại chỉ hỗ trợ mã hóa đối xứng trên HTTP/2, còn bất đối xứng giữ lại để tương thích cũ',
+        'Để tăng gấp đôi số vòng tính toán trên đường truyền nhằm ngăn chặn các cuộc tấn công quét cổng tự động',
       ],
       correctIndex: 1,
       explanation:
@@ -529,10 +529,10 @@ curl failed to verify the legitimacy of the server and therefore could not estab
       kind: 'single',
       prompt: 'Trong hệ thống HTTPS, tổ chức `CA` (Certificate Authority như DigiCert, Let\'s Encrypt) có vai trò cốt lõi là gì?',
       options: [
-        'Lưu trữ toàn bộ mật khẩu đăng nhập của người dùng website',
-        'Xác minh quyền sở hữu tên miền và ký số chứng chỉ để trình duyệt dựa vào Root CA tin tưởng máy chủ đó là thật',
-        'Cấp địa chỉ IPv4 công cộng cho router Wi-Fi nhà bạn',
-        'Thay thế hoàn toàn hệ thống phân giải tên miền DNS',
+        'Lưu trữ bản sao khóa bí mật của mọi website để giải mã lưu lượng khi người dùng quên mật khẩu đăng nhập',
+        'Xác minh quyền sở hữu tên miền và ký số chứng chỉ để trình duyệt tin cậy máy chủ đích là thật',
+        'Cấp phát dải địa chỉ IPv4 công cộng và phân giải bản ghi tên miền thay thế trực tiếp cho hệ thống DNS',
+        'Đứng làm máy chủ trung gian chuyển tiếp toàn bộ gói tin HTTPS giữa trình duyệt và máy chủ gốc website',
       ],
       correctIndex: 1,
       explanation:
@@ -545,10 +545,10 @@ curl failed to verify the legitimacy of the server and therefore could not estab
         'Bạn đang dùng Wi-Fi miễn phí ở sân bay và truy cập trang ngân hàng, bỗng Chrome hiện màn hình cảnh báo đỏ `NET::ERR_CERT_AUTHORITY_INVALID`.',
       prompt: 'Hành động an toàn duy nhất bạn nên làm trong tình huống này là gì?',
       options: [
-        'Bấm "Nâng cao → Tiếp tục truy cập" cho nhanh để chuyển tiền xong rồi thoát',
-        'Tắt ngay tab đó (tuyệt đối không đăng nhập!), vì có thể Wi-Fi sân bay đang chặn trang cổng đăng nhập hoặc có kẻ đang thực hiện tấn công giả mạo MITM',
-        'Đổi URL sang http:// thay vì https:// để đỡ bị Chrome cảnh báo',
-        'Xóa toàn bộ Cookie của trình duyệt rồi bấm tiếp tục đăng nhập lại',
+        'Bấm "Nâng cao → Tiếp tục truy cập" vì lỗi này chỉ xuất hiện tạm thời do Wi-Fi sân bay dùng DNS quốc tế',
+        'Đóng ngay tab và không đăng nhập, vì mạng có thể đang chặn cổng hoặc có kẻ giả mạo MITM',
+        'Chuyển thanh địa chỉ sang `http://` để bỏ qua bước kiểm tra chứng chỉ rồi đăng nhập chuyển tiền nhanh',
+        'Xóa sạch Cookie cùng lịch sử duyệt web trong Chrome rồi tải lại trang để trình duyệt cấp lại ổ khóa',
       ],
       correctIndex: 1,
       explanation:
@@ -559,10 +559,10 @@ curl failed to verify the legitimacy of the server and therefore could not estab
       kind: 'single',
       prompt: 'Header `Strict-Transport-Security` (`HSTS`) giúp ngăn chặn kiểu tấn công nào?',
       options: [
-        'SQL Injection vào cơ sở dữ liệu',
-        'Hạ cấp kết nối (SSL Stripping) — ép trình duyệt người dùng ở lại http:// thường không mã hóa',
-        'Đứt cáp quang biển quốc tế',
-        'Tràn bộ nhớ ổ cứng của Web Server',
+        'Tấn công SQL Injection chèn mã độc qua các tham số Query String vào cơ sở dữ liệu phía Backend',
+        'Hạ cấp kết nối SSL Stripping, ép trình duyệt tự nâng cấp mọi truy cập sang `https://`',
+        'Tấn công Cross-Site Scripting (XSS) đọc trộm Session Cookie không gắn cờ `HttpOnly` trên trang',
+        'Tấn công từ chối dịch vụ DDoS bằng cách giới hạn số kết nối TCP đồng thời tới cổng 443 server',
       ],
       correctIndex: 1,
       explanation:
@@ -572,10 +572,15 @@ curl failed to verify the legitimacy of the server and therefore could not estab
       id: 'm2-06-q5',
       kind: 'single',
       prompt: 'So với TLS 1.2 (2 RTT), quá trình bắt tay chuẩn đầy đủ của `TLS 1.3` rút gọn xuống còn bao nhiêu `RTT`?',
-      options: ['4 RTT', '2 RTT', '1 RTT (và hỗ trợ 0-RTT khi nối lại phiên cũ)', '10 RTT'],
+      options: [
+        '3 RTT để trao đổi đủ chuỗi chứng chỉ CA',
+        '2 RTT giống TLS 1.2 nhưng nhẹ CPU hơn',
+        '1 RTT cho bắt tay đầy đủ',
+        '0 RTT cho mọi kết nối lần đầu tiên',
+      ],
       correctIndex: 2,
       explanation:
-        'TLS 1.3 gửi sẵn `KeyShare` ngay trong gói `ClientHello` đầu tiên nên cả hai bên thiết lập xong khóa mã hóa chỉ trong đúng 1 RTT.',
+        'TLS 1.3 gửi sẵn `KeyShare` ngay trong gói `ClientHello` đầu tiên nên cả hai bên thiết lập xong khóa mã hóa chỉ trong đúng 1 RTT (và hỗ trợ 0-RTT khi nối lại phiên cũ).',
     },
     {
       id: 'm2-06-q6',
@@ -584,10 +589,10 @@ curl failed to verify the legitimacy of the server and therefore could not estab
         'Backend Node.js của công ty bạn gọi API đối tác thanh toán và bất ngờ văng lỗi `UNABLE_TO_VERIFY_LEAF_SIGNATURE`, dù mở URL API đó trên Chrome máy tính vẫn thấy ổ khóa xanh bình thường. Một đồng nghiệp đề xuất thêm `NODE_TLS_REJECT_UNAUTHORIZED=0` cho nhanh.',
       prompt: 'Nhận định và cách xử lý chuẩn Senior nhất là gì?',
       options: [
-        'Đồng ý đặt NODE_TLS_REJECT_UNAUTHORIZED=0 lên production để API chạy ngay lập tức',
-        'Từ chối tắt xác thực SSL! Kiểm tra bằng curl.exe -v xem đối tác có quên gửi kèm Intermediate Certificate (fullchain.pem) không và yêu cầu đối tác bổ sung đúng chuỗi chứng chỉ',
-        'Chuyển endpoint thanh toán của đối tác sang http:// cổng 80',
-        'Đổi tên miền API sang địa chỉ IP trực tiếp',
+        'Bật `NODE_TLS_REJECT_UNAUTHORIZED=0` trên production vì URL đã chạy `https://` nên dữ liệu vẫn mã hóa',
+        'Không tắt xác thực SSL; kiểm tra thiếu Intermediate CA và yêu cầu đối tác gửi đủ `fullchain.pem`',
+        'Chuyển endpoint thanh toán sang gọi trực tiếp bằng địa chỉ IPv4 để tránh lỗi khớp tên miền chứng chỉ',
+        'Yêu cầu đối tác hạ giao thức từ TLS 1.3 xuống TLS 1.1 để tương thích tốt hơn với phiên bản Node.js cũ',
       ],
       correctIndex: 1,
       explanation:

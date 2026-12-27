@@ -178,3 +178,83 @@ export function markSpotSolved(state: ProgressState, spotId: string): ProgressSt
   if (!spotId || prev.includes(spotId)) return state;
   return { ...state, solvedSpotIds: [...prev, spotId] };
 }
+
+export function toggleLabStepChecked(
+  state: ProgressState,
+  slug: string,
+  stepIdx: number
+): ProgressState {
+  const prev = state.lessons[slug] ?? createDefaultLessonProgress();
+  const current = prev.labCheckedSteps ?? [];
+  const nextChecked = current.includes(stepIdx)
+    ? current.filter((i) => i !== stepIdx)
+    : [...current, stepIdx].sort((a, b) => a - b);
+  return {
+    ...state,
+    lessons: {
+      ...state.lessons,
+      [slug]: {
+        ...prev,
+        labCheckedSteps: nextChecked,
+      },
+    },
+  };
+}
+
+/**
+ * Exports all completed lessons, Feynman self-explanations, and Deliverable write-ups
+ * into a clean, interview-ready Vietnamese Markdown Study Notebook (.md).
+ */
+export function exportStudyNotebookMarkdown(
+  state: ProgressState,
+  modules: { code: string; title: string; lessons: { slug: string; code: string; title: string }[] }[]
+): string {
+  const dateStr = new Date().toISOString().slice(0, 10);
+  const allLessons = modules.flatMap((m) => m.lessons);
+  const doneCount = allLessons.filter((l) => isLessonCompleted(state.lessons[l.slug])).length;
+  const lines: string[] = [
+    `# Sổ tay Học tập — Web Giao Tiếp Như Thế Nào`,
+    '',
+    `- **Ngày xuất:** ${dateStr}`,
+    `- **Tiến độ hoàn thành:** ${doneCount} / ${allLessons.length} bài`,
+    `- **Ca tìm điểm lỗi 3D đã giải:** ${(state.solvedSpotIds ?? []).length} / 12`,
+    `- **Lệnh Terminal đã thực hành:** ${(state.completedTerminalTags ?? []).length}`,
+    '',
+    '---',
+    '',
+  ];
+
+  let anyNote = false;
+  for (const mod of modules) {
+    const modEntries: string[] = [];
+    for (const l of mod.lessons) {
+      const lp = state.lessons[l.slug];
+      const feynman = lp?.feynmanNote?.trim();
+      const deliv = lp?.deliverableNote?.trim();
+      const done = isLessonCompleted(lp);
+      if (!feynman && !deliv && !done) continue;
+      anyNote = true;
+      modEntries.push(`### Bài ${l.code}: ${l.title} ${done ? '✅' : '📝'}`);
+      if (lp?.quizBestScore !== undefined && lp.quizTotal) {
+        modEntries.push(`- **Điểm Quiz cao nhất:** ${lp.quizBestScore}/${lp.quizTotal}`);
+      }
+      if (feynman) {
+        modEntries.push('', '**Tự giải thích (Kỹ thuật Feynman):**', '', `> ${feynman.replace(/\n/g, '\n> ')}`);
+      }
+      if (deliv) {
+        modEntries.push('', '**Bài làm thực chiến (Deliverable):**', '', deliv);
+      }
+      modEntries.push('');
+    }
+    if (modEntries.length > 0) {
+      lines.push(`## Module ${mod.code} — ${mod.title}`, '', ...modEntries);
+    }
+  }
+
+  if (!anyNote) {
+    lines.push(
+      '_Bạn chưa có ghi chú Feynman hay bài làm Deliverable nào. Hãy viết ghi chú ở Tab ⑤ (Kiểm tra) và Tab ⑥ (Mentor & Phản biện) rồi xuất lại sổ tay nhé!_'
+    );
+  }
+  return lines.join('\n');
+}

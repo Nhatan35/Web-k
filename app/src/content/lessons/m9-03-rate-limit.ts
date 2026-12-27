@@ -259,7 +259,8 @@ export const m9_03_rate_limit: Lesson = {
         heading: '1. Tại sao mọi API công khai đều cần Rate Limiting? 4 mục tiêu sống còn',
         paragraphs: [
           'Nhiều người mới nghĩ Rate Limiting chỉ để "chống hacker DDoS", nhưng trong thực tế vận hành doanh nghiệp, nó phục vụ đồng thời **4 mục tiêu trọng yếu**:',
-          '(1) **Bảo vệ tính sẵn sàng (Availability):** Ngăn một khách hàng bị bug vòng lặp vô hạn (hoặc đối tác gọi quá nhanh) nuốt sạch CPU/Connection Pool và làm sập dịch vụ của toàn bộ khách hàng khác (bài toán *Noisy Neighbor*). (2) **An ninh (Security):** Làm chậm và vô hiệu hóa tấn công Brute-force mật khẩu, Credential Stuffing (thử danh sách tài khoản lộ lọt), dò mã OTP 6 chữ số và bot cào dữ liệu (Scraping). (3) **Kiểm soát chi phí (Cost Control):** Bảo vệ các API tiêu tốn tiền thật trên mỗi lần gọi như gửi SMS Brandname (600–900đ/tin), gửi Email, gọi OpenAI/Gemini LLM hay sinh báo cáo PDF nặng. (4) **Thương mại hóa & Công bằng (Monetization & Fairness):** Chia gói cước rõ ràng cho khách hàng API (Free: 60 req/phút, Pro: 1.000 req/phút, Enterprise: 10.000 req/phút).',
+          '(1) **Bảo vệ tính sẵn sàng (Availability):** Ngăn một khách hàng bị bug vòng lặp vô hạn (hoặc đối tác gọi quá nhanh) nuốt sạch CPU/Connection Pool và làm sập dịch vụ của toàn bộ khách hàng khác (bài toán *Noisy Neighbor*). (2) **An ninh (Security):** Làm chậm và vô hiệu hóa tấn công Brute-force mật khẩu, Credential Stuffing (thử danh sách tài khoản lộ lọt), dò mã OTP 6 chữ số và bot cào dữ liệu (Scraping).',
+          '(3) **Kiểm soát chi phí (Cost Control):** Bảo vệ các API tiêu tốn tiền thật trên mỗi lần gọi như gửi SMS Brandname (600–900đ/tin), gửi Email, gọi OpenAI/Gemini LLM hay sinh báo cáo PDF nặng. (4) **Thương mại hóa & Công bằng (Monetization & Fairness):** Chia gói cước rõ ràng cho khách hàng API (Free: 60 req/phút, Pro: 1.000 req/phút, Enterprise: 10.000 req/phút).',
         ],
       },
       {
@@ -373,7 +374,8 @@ RateLimit-Policy: 60;w=60
       {
         heading: '5. Chọn Khóa định danh (Key), Đa tầng và Chiến lược Fail-Open vs Fail-Closed',
         paragraphs: [
-          'Rate Limit mạnh hay yếu phụ thuộc 50% vào thuật toán và 50% vào **Khóa định danh (Key)** và **chiến lược chịu lỗi**. Với endpoint đã đăng nhập, luôn dùng `user_id` hoặc `api_key` để tránh phạt oan văn phòng/4G dùng chung IP NAT. Với endpoint nhạy cảm như `/auth/otp`, bắt buộc áp dụng **đa tầng song song**: giới hạn theo `phone_number` (chống làm phiền 1 nạn nhân), theo `IP` (chống 1 máy quét nhiều SĐT), và theo **hạn mức toàn cục (Global Limit)** để trần hóa thiệt hại tối đa trong mọi tình huống.',
+          'Rate Limit mạnh hay yếu phụ thuộc 50% vào thuật toán và 50% vào **Khóa định danh (Key)** và **chiến lược chịu lỗi**. Với endpoint đã đăng nhập, luôn dùng `user_id` hoặc `api_key` để tránh phạt oan văn phòng/4G dùng chung IP NAT.',
+          'Với endpoint nhạy cảm như `/auth/otp`, bắt buộc áp dụng **đa tầng song song**: giới hạn theo `phone_number` (chống làm phiền 1 nạn nhân), theo `IP` (chống 1 máy quét nhiều SĐT), và theo **hạn mức toàn cục (Global Limit)** để trần hóa thiệt hại tối đa trong mọi tình huống.',
           'Cuối cùng, hãy trả lời câu hỏi Senior: *"Điều gì xảy ra nếu cụm Redis Rate Limiter bị sập trong 30 giây?"* Bạn phải chọn có chủ đích cho từng nhóm API: **Fail-Open** (cho phép request đi qua tạm thời kèm bộ đếm dự phòng trong RAM cục bộ của từng Gateway) cho các API đem lại doanh thu như xem sản phẩm/mua hàng, và **Fail-Closed** (từ chối ngay bằng `503`) cho các API cực kỳ nhạy cảm về tiền bạc hoặc bảo mật như gửi SMS OTP hay gọi API AI đắt tiền.',
         ],
       },
@@ -564,7 +566,7 @@ RateLimit-Policy: 60;w=60
       id: 'm9-03-q1',
       kind: 'single',
       prompt: 'Mã trạng thái HTTP chuẩn theo RFC 6585 để thông báo cho client biết họ đã vượt quá giới hạn tốc độ yêu cầu là gì?',
-      options: ['403 Forbidden', '429 Too Many Requests', '502 Bad Gateway', '409 Conflict'],
+      options: ['403 Forbidden', '429 Too Many Requests', '503 Service Unavailable', '409 Conflict'],
       correctIndex: 1,
       explanation:
         'RFC 6585 định nghĩa riêng mã `429 Too Many Requests` cho Rate Limiting, đi kèm header `Retry-After` để phân biệt rạch ròi với lỗi không có quyền (`403`) hay lỗi hỏng máy chủ (`5xx`).',
@@ -574,10 +576,10 @@ RateLimit-Policy: 60;w=60
       kind: 'single',
       prompt: 'Nhược điểm nổi tiếng nhất của thuật toán **Fixed Window Counter** là gì?',
       options: [
-        'Tốn hàng gigabyte RAM cho mỗi người dùng trên Redis',
-        'Hiện tượng đột biến ở ranh giới cửa sổ (Edge Burst): cho phép lọt tới gấp đôi hạn mức trong thời gian cực ngắn quanh mốc chuyển phút',
-        'Không thể cài đặt được trên Redis',
-        'Luôn chặn nhầm cả request đầu tiên của mỗi phút',
+        'Tiêu tốn quá nhiều bộ nhớ RAM trên Redis vì bắt buộc phải lưu đầy đủ timestamp của mọi request',
+        'Dính lỗi Edge Burst: cho phép lọt gấp đôi hạn mức quanh ranh giới chuyển cửa sổ',
+        'Không thể triển khai nguyên tử trên cụm Redis phân tán nên luôn phát sinh sai số đếm ở mọi giây',
+        'Trì hoãn mọi request vào hàng đợi cố định nên làm tăng độ trễ p99 kể cả khi hệ thống đang rảnh',
       ],
       correctIndex: 1,
       explanation:
@@ -590,10 +592,10 @@ RateLimit-Policy: 60;w=60
         'Một hệ thống thương mại điện tử có 10 pod API chạy sau Load Balancer. Lập trình viên viết bộ đếm Rate Limit (giới hạn 10 req/phút) bằng biến `Map` lưu trong RAM của từng pod. Khi mở bán vé concert, bot vẫn bắn trót lọt 96 request trong 1 phút mà không hề nhận lỗi `429`!',
       prompt: 'Nguyên nhân trực tiếp của lỗ hổng này và cách khắc phục chuẩn nhất là gì?',
       options: [
-        'Vì biến Map trong JavaScript/Java không đếm được chính xác',
-        'Vì 10 pod có 10 bộ đếm tách biệt trong RAM (10 × 10 = 100 req) → cần đưa bộ đếm về kho tập trung như Redis kết hợp Lua Script nguyên tử',
-        'Vì thiếu chứng chỉ HTTPS/TLS ở Load Balancer',
-        'Vì thuật toán Load Balancer không hỗ trợ mã HTTP 429',
+        'Cấu trúc dữ liệu `Map` trong RAM bị giải phóng định kỳ bởi Garbage Collector nên bộ đếm bị đặt lại về 0',
+        '10 pod đếm tách biệt trong RAM (10×10 = 100 req) → cần chuyển bộ đếm tập trung sang Redis + Lua Script',
+        'Load Balancer đang bật HTTP Keep-Alive khiến tất cả request của bot đi chung một kết nối và bỏ qua middleware',
+        'Thuật toán định tuyến Round-Robin của Load Balancer tự động ẩn mã phản hồi `429` và chuyển thành `200 OK`',
       ],
       correctIndex: 1,
       explanation:
@@ -606,10 +608,10 @@ RateLimit-Policy: 60;w=60
         'Đúng 12:00 trưa, bộ phận CSKH nhận hàng trăm cuộc gọi khiếu nại từ nhân viên một tòa nhà văn phòng tại Quận 1 rằng app đặt cơm bị lỗi "Bạn gửi quá nhiều yêu cầu (429)" ngay khi vừa bấm mở app lần đầu tiên trong ngày!',
       prompt: 'Nguyên nhân khả dĩ nhất và giải pháp sửa lỗi đúng đắn là gì?',
       options: [
-        'Điện thoại của nhân viên văn phòng đó bị nhiễm virus',
-        'Rate Limiter của các API đã đăng nhập đang giới hạn theo địa chỉ IP (cả tòa nhà dùng chung 1 IP Public qua NAT) → cần đổi khóa định danh sang `user_id`',
-        'Cơ sở dữ liệu bị đầy ổ cứng vào đúng 12:00 trưa',
-        'Do bật HTTPS nên IP bị đổi liên tục',
+        'Các thiết bị trong tòa nhà đang dùng chung mạng Wi-Fi nội bộ nên bị xung đột chứng chỉ TLS và đẩy lỗi sang mã `429`',
+        'API đã đăng nhập đang giới hạn theo IP (cả tòa nhà chung 1 IP NAT) → cần đổi khóa sang `user_id`',
+        'Cơ sở dữ liệu bị khóa bảng vào giờ cao điểm trưa khiến API Gateway tự chuyển toàn bộ lỗi timeout thành mã `429`',
+        'Ứng dụng mobile tự động gửi kèm header `X-Forwarded-For` trùng nhau nên máy chủ tưởng toàn bộ yêu cầu là cùng một phiên',
       ],
       correctIndex: 1,
       explanation:
@@ -621,10 +623,10 @@ RateLimit-Policy: 60;w=60
       prompt:
         'Thuật toán nào tối ưu nhất khi bạn vừa muốn cho phép người dùng tải dồn dập 10 API cùng lúc khi vừa mở trang chủ, vừa ghìm tốc độ trung bình lâu dài ở mức 2 req/s, và chỉ tốn ít RAM trên Redis?',
       options: [
-        'Fixed Window Counter',
-        'Token Bucket (Capacity = 10, Refill Rate = 2/s)',
-        'Sliding Window Log lưu toàn bộ timestamp mọi request',
-        'Leaky Bucket không hàng đợi',
+        'Fixed Window Counter với cửa sổ 60 giây lưu bằng bộ đếm số nguyên',
+        'Token Bucket (Capacity = 10, Refill = 2/s)',
+        'Sliding Window Log lưu đầy đủ timestamp từng request trong Redis ZSET',
+        'Leaky Bucket xả lưu lượng đều đặn cố định không cho phép burst',
       ],
       correctIndex: 1,
       explanation:
@@ -636,10 +638,10 @@ RateLimit-Policy: 60;w=60
       prompt:
         'Khi triển khai API gửi SMS OTP tốn 800đ/tin nhắn, nếu cụm Redis Rate Limiter gặp sự cố mất kết nối trong 20 giây, bạn nên chọn chiến lược nào?',
       options: [
-        'Fail-Open hoàn toàn (cho phép mọi request gửi SMS không giới hạn)',
-        'Fail-Closed (tạm từ chối gửi OTP bằng 503 hoặc fallback giới hạn cực chặt) để tránh bị bot lợi dụng đốt hàng chục triệu tiền SMS',
-        'Chuyển sang gửi SMS miễn phí qua HTTP GET',
-        'Tự động tăng hạn mức lên gấp 10 lần',
+        'Fail-Open hoàn toàn để mọi yêu cầu gửi SMS đi thẳng sang nhà mạng nhằm bảo đảm trải nghiệm đăng nhập mượt mà',
+        'Fail-Closed (trả `503` hoặc giới hạn cục bộ cực chặt) để chặn bot đốt tiền SMS',
+        'Chuyển tạm sang bộ đếm trong biến RAM không giới hạn trần toàn cục rồi đồng bộ ngược lại Redis khi mạng ổn định',
+        'Tạm nâng hạn mức mỗi số điện thoại lên gấp 10 lần và đẩy toàn bộ tin nhắn OTP sang hàng đợi gửi bù liên tục',
       ],
       correctIndex: 1,
       explanation:

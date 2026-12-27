@@ -10,6 +10,7 @@ export const m6_01_authn_authz: Lesson = {
     'Phân biệt rạch ròi Xác thực (AuthN — bạn là ai?) và Phân quyền (AuthZ — bạn được làm gì?), hiểu mô hình RBAC/ABAC và lý do mật khẩu PHẢI băm chậm có Salt bằng Argon2id/bcrypt.',
   minutes: 20,
   level: 'beginner',
+  simulator: 'cookie-inspector',
   practicalGoal: {
     goal: 'Thiết kế đúng ranh giới giữa Xác thực (401) và Phân quyền (403) cho API Backend, triển khai lưu trữ mật khẩu đạt chuẩn OWASP bằng Argon2id + Salt và chặn đứng các đòn tấn công Brute-force, Rainbow Table, Timing Attack ngay trên màn hình đăng nhập.',
     applications: [
@@ -245,7 +246,8 @@ export const m6_01_authn_authz: Lesson = {
       {
         heading: '1. Ranh giới HTTP `401` vs `403` và các mô hình Phân quyền (RBAC, ABAC, ACL)',
         paragraphs: [
-          'Trong thiết kế API REST/GraphQL, phân biệt rõ AuthN và AuthZ giúp Client xử lý đúng luồng trải nghiệm và ngăn chặn lỗ hổng leo thang đặc quyền (Privilege Escalation). Khi Request chưa mang thông tin xác thực hợp lệ (chưa đăng nhập, Cookie/Token bị thiếu, sai chữ ký hoặc đã hết hạn), Server phải trả về **`401 Unauthorized`** kèm header `WWW-Authenticate` để Client biết cần đăng nhập lại hoặc gọi Refresh Token. Ngược lại, khi Server đã biết chính xác danh tính người gọi nhưng người đó không được phép thực hiện thao tác, Server trả về **`403 Forbidden`** (hoặc đôi khi trả `404 Not Found` nếu muốn giấu sự tồn tại của một tài nguyên bí mật như tài liệu riêng tư của người khác).',
+          'Trong thiết kế API REST/GraphQL, phân biệt rõ AuthN và AuthZ giúp Client xử lý đúng luồng trải nghiệm và ngăn chặn lỗ hổng leo thang đặc quyền (Privilege Escalation). Khi Request chưa mang thông tin xác thực hợp lệ (chưa đăng nhập, Cookie/Token bị thiếu, sai chữ ký hoặc đã hết hạn), Server phải trả về **`401 Unauthorized`** kèm header `WWW-Authenticate` để Client biết cần đăng nhập lại hoặc gọi Refresh Token.',
+          'Ngược lại, khi Server đã biết chính xác danh tính người gọi nhưng người đó không được phép thực hiện thao tác, Server trả về **`403 Forbidden`** (hoặc đôi khi trả `404 Not Found` nếu muốn giấu sự tồn tại của một tài nguyên bí mật như tài liệu riêng tư của người khác).',
           'Về mặt kiến trúc phân quyền (AuthZ), có 3 mô hình cốt lõi mà mọi hệ thống từ nhỏ tới lớn đều sử dụng:',
         ],
         bullets: [
@@ -310,7 +312,8 @@ export const m6_01_authn_authz: Lesson = {
       {
         heading: '4. Phòng thủ toàn diện điểm nóng `POST /api/login` (Rate Limit, MFA & Passkey)',
         paragraphs: [
-          'Băm mật khẩu tốt bảo vệ dữ liệu khi **Database bị đánh cắp (tấn công ngoại tuyến)**, nhưng thực tế phần lớn các vụ chiếm đoạt tài khoản hằng ngày diễn ra trực tuyến ngay trên API `/login`. Hai kỹ thuật phổ biến nhất là **Password Spraying** (thử 1 mật khẩu phổ biến như `"123456"` lên 100.000 tài khoản khác nhau để né giới hạn theo từng tài khoản) và **Credential Stuffing** (lấy hàng triệu cặp email/mật khẩu lộ từ các trang web bảo mật kém rồi chạy bot thử tự động lên trang của bạn).',
+          'Băm mật khẩu tốt bảo vệ dữ liệu khi **Database bị đánh cắp (tấn công ngoại tuyến)**, nhưng thực tế phần lớn các vụ chiếm đoạt tài khoản hằng ngày diễn ra trực tuyến ngay trên API `/login`.',
+          'Hai kỹ thuật phổ biến nhất là **Password Spraying** (thử 1 mật khẩu phổ biến như `"123456"` lên 100.000 tài khoản khác nhau để né giới hạn theo từng tài khoản) và **Credential Stuffing** (lấy hàng triệu cặp email/mật khẩu lộ từ các trang web bảo mật kém rồi chạy bot thử tự động lên trang của bạn).',
           'Để chặn đứng các đòn tấn công này, một cổng AuthN đạt chuẩn sản xuất kết hợp 4 lớp phòng thủ: (1) **Rate Limiting đa chiều** (theo cả IP, theo tài khoản đích và theo tổ hợp IP+tài khoản với thuật toán backoff tăng dần); (2) **Kiểm tra mật khẩu từng bị lộ (Breached Password Check)** theo khuyến nghị NIST SP 800-63B (ví dụ API k-Anonymity của Have I Been Pwned); (3) **Xác thực đa yếu tố (MFA)** như TOTP (Google Authenticator) và ưu tiên nhất hiện nay là **Passkey / WebAuthn** (khóa mật mã phần cứng gắn vân tay/FaceID, chống lừa đảo Phishing 100%); (4) **Ghi log kiểm toán (Audit Log)** mọi lần đăng nhập thất bại và thay đổi quyền hạn, tuyệt đối **KHÔNG BAO GIỜ ghi mật khẩu vào file log**.',
         ],
       },
@@ -513,12 +516,12 @@ export const m6_01_authn_authz: Lesson = {
       kind: 'single',
       prompt: 'Sự khác biệt chính xác nhất giữa Authentication (AuthN) và Authorization (AuthZ) là gì?',
       options: [
-        'AuthN dùng cho Frontend, còn AuthZ dùng cho Backend',
-        'AuthN xác minh danh tính ("bạn là ai?"), còn AuthZ kiểm tra quyền hạn ("bạn được phép làm gì trên tài nguyên nào?")',
-        'AuthN chỉ dùng mật khẩu, còn AuthZ chỉ dùng mã OTP',
-        'Hai khái niệm này hoàn toàn đồng nghĩa và dùng thay thế cho nhau được',
+        'AuthN thực thi bằng Cookie/JWT trên trình duyệt, còn AuthZ chỉ kiểm tra danh sách vai trò trong SQL',
+        'AuthN kiểm tra quyền truy cập tài nguyên (RBAC), còn AuthZ xác minh chữ ký mã hóa của phiên',
+        'AuthN xác minh danh tính ("bạn là ai?"), còn AuthZ kiểm tra quyền hạn tài nguyên',
+        'AuthN chỉ chạy một lần duy nhất lúc đăng ký tài khoản, còn AuthZ chạy ở mỗi lần đăng nhập lại',
       ],
-      correctIndex: 1,
+      correctIndex: 2,
       explanation:
         'AuthN trả lời câu hỏi danh tính (bạn có đúng là người bạn tự nhận không?), còn AuthZ trả lời câu hỏi quyền hạn (với danh tính đó, bạn có được phép đọc/sửa/xóa tài nguyên này không?).',
     },
@@ -529,12 +532,12 @@ export const m6_01_authn_authz: Lesson = {
         'Một nhân viên kế toán đã đăng nhập thành công vào hệ thống nội bộ và đang có phiên hợp lệ. Khi cô ấy vô tình bấm vào đường link `/api/admin/delete-user` do đồng nghiệp gửi nhầm, Backend trả về mã lỗi `401 Unauthorized` khiến Frontend tự động xóa phiên và đá cô ấy văng ra màn hình Đăng nhập!',
       prompt: 'Lỗi thiết kế ở đây là gì và Backend phải trả về mã HTTP nào mới đúng chuẩn?',
       options: [
-        'Trả về `200 OK` kèm JSON rỗng để tránh làm phiền người dùng',
-        'Phải trả về **`403 Forbidden`** vì nhân viên ĐÃ xác thực thành công (AuthN đậu), chỉ là không đủ quyền thực hiện thao tác quản trị (AuthZ trượt)',
-        'Trả về `500 Internal Server Error` để Frontend tự thử lại',
-        'Trả về `302 Redirect` sang trang Google',
+        'Trả về **`403 Forbidden`** vì đã xác thực danh tính, chỉ là thiếu quyền quản trị',
+        'Trả về `200 OK` kèm trường `allowed: false` để Axios Interceptor không tự động đăng xuất phiên',
+        'Trả về `401 Unauthorized` nhưng bỏ header `WWW-Authenticate` để trình duyệt giữ nguyên phiên cũ',
+        'Trả về `400 Bad Request` kèm thông báo thiếu quyền để tránh kích hoạt luồng Refresh Token',
       ],
-      correctIndex: 1,
+      correctIndex: 0,
       explanation:
         '`401` chỉ dành cho trường hợp chưa đăng nhập hoặc phiên/token đã hết hạn. Khi danh tính đã hợp lệ nhưng thiếu quyền hạn, bắt buộc trả `403 Forbidden` để Frontend giữ nguyên trạng thái đăng nhập.',
     },
@@ -543,12 +546,12 @@ export const m6_01_authn_authz: Lesson = {
       kind: 'single',
       prompt: 'Vì sao các chuyên gia bảo mật CẤM dùng `SHA-256` thô (kể cả có thêm Salt) để lưu mật khẩu trong Database?',
       options: [
-        'Vì SHA-256 là thuật toán mã hóa 2 chiều có thể giải mã ngược lại mật khẩu gốc',
-        'Vì SHA-256 chạy quá NHANH — nếu DB bị lộ, kẻ tấn công dùng GPU có thể dò hàng chục tỷ mật khẩu mỗi giây trên từng tài khoản',
-        'Vì chuỗi đầu ra của SHA-256 quá dài không lưu được trong cột VARCHAR của SQL',
-        'Vì trình duyệt web hiện đại không hỗ trợ SHA-256',
+        'Vì SHA-256 là hàm mã hóa đối xứng 2 chiều nên kẻ trộm DB chỉ cần dùng Salt là giải mã ngược lại được',
+        'Vì thuật toán SHA-256 chỉ xử lý được mật khẩu dài tối đa 32 ký tự và tự động cắt bỏ phần dư phía sau',
+        'Vì SHA-256 dễ xảy ra đụng độ hash (collision) trên chuỗi ngắn khiến hai mật khẩu khác nhau cùng khớp',
+        'Vì SHA-256 chạy quá nhanh, giúp GPU dò hàng chục tỷ mật khẩu mỗi giây nếu DB bị lộ',
       ],
-      correctIndex: 1,
+      correctIndex: 3,
       explanation:
         'SHA-256 được thiết kế tối ưu tốc độ. Với mật khẩu, ta bắt buộc cần thuật toán băm CHẬM và tốn RAM có chủ đích (Memory-Hard) như `Argon2id` hoặc `bcrypt`/`scrypt` để chặn đứng brute-force bằng GPU/ASIC.',
     },
@@ -559,10 +562,10 @@ export const m6_01_authn_authz: Lesson = {
         'Đội kiểm thử bảo mật (Pentest) thử gửi 2 request tới `POST /api/login`: (1) Với email chưa đăng ký `ghost@test.vn`, API phản hồi sau **5 ms**; (2) Với email thật của Giám đốc `ceo@company.vn` kèm mật khẩu sai, API phản hồi sau **210 ms** dù cả hai đều trả chung một câu thông báo `"Sai email hoặc mật khẩu"`.',
       prompt: 'Lỗ hổng đang tồn tại là gì và cách vá triệt để nhất là gì?',
       options: [
-        'Lỗ hổng SQL Injection — cần đổi sang NoSQL',
-        'Lỗ hổng **Timing Attack dẫn tới User Enumeration** — cần chạy băm Argon2id với một chuỗi hash giả (dummy hash) khi không tìm thấy email để thời gian phản hồi luôn đồng đều ~210 ms',
-        'Lỗ hổng CORS — cần mở `Access-Control-Allow-Origin: *`',
-        'Không có lỗi nào cả vì thông báo chữ đã giống nhau rồi',
+        'Lỗ hổng **Credential Stuffing** — cần giảm thời gian chạy Argon2id xuống dưới 5 ms để hai mốc bằng nhau',
+        'Lỗ hổng **Timing Attack (User Enumeration)** — cần băm dummy hash khi không thấy email',
+        'Lỗ hổng **Pass-the-Hash** — cần băm mật khẩu bằng SHA-256 ngay trên trình duyệt trước khi gửi lên',
+        'Không có lỗ hổng nào vì thông báo lỗi trả về giống hệt nhau và đã chạy trên kết nối HTTPS',
       ],
       correctIndex: 1,
       explanation:
@@ -573,12 +576,12 @@ export const m6_01_authn_authz: Lesson = {
       kind: 'single',
       prompt: 'Vai trò chính xác của **Salt ngẫu nhiên duy nhất cho từng tài khoản** khi băm mật khẩu là gì?',
       options: [
-        'Giúp Admin có thể khôi phục lại mật khẩu gốc mỗi khi khách hàng quên',
-        'Đảm bảo hai người đặt cùng mật khẩu vẫn tạo ra 2 chuỗi hash khác nhau hoàn toàn, vô hiệu hóa bảng tra sẵn (Rainbow Table)',
-        'Rút ngắn độ dài mật khẩu xuống 8 ký tự cho nhẹ Database',
-        'Thay thế hoàn toàn cho giao thức HTTPS trên đường truyền',
+        'Giúp làm chậm tốc độ tính toán trên GPU tương đương việc tăng hệ số Work Factor của hàm băm',
+        'Làm khóa bí mật tách biệt ngoài Database (như KMS/Vault) để kẻ trộm file SQL không thể thử dò',
+        'Làm hai mật khẩu trùng nhau ra hai hash khác nhau, vô hiệu hóa bảng Rainbow Table',
+        'Che giấu độ dài mật khẩu gốc khi truyền từ trình duyệt lên Backend trước khi vào lớp TLS',
       ],
-      correctIndex: 1,
+      correctIndex: 2,
       explanation:
         'Salt độc nhất cho từng user buộc kẻ tấn công phải tốn công bẻ khóa riêng từng dòng tài khoản thay vì tra cứu 1 lần trên bảng tính sẵn (Rainbow Table) cho hàng triệu user.',
     },
@@ -586,7 +589,7 @@ export const m6_01_authn_authz: Lesson = {
       id: 'm6-01-q6',
       kind: 'single',
       prompt: 'Thuật toán băm mật khẩu nào được OWASP khuyến nghị ưu tiên số 1 hiện nay nhờ vừa chậm CPU vừa tốn RAM (Memory-Hard)?',
-      options: ['MD5', 'SHA-512', 'Base64URL', 'Argon2id'],
+      options: ['PBKDF2-SHA256', 'HMAC-SHA512', 'AES-256-GCM', 'Argon2id'],
       correctIndex: 3,
       explanation:
         'Argon2id là chuẩn hiện đại số 1 của OWASP vì thiết kế Memory-Hard kháng hiệu quả cả GPU lẫn phần cứng chuyên dụng ASIC, đồng thời không bị giới hạn cắt chuỗi 72 byte như bcrypt.',

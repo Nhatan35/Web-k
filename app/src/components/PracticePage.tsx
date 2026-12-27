@@ -10,6 +10,7 @@ import {
 import type { DiagramNode, Lesson, ProgressState, QuizQuestion } from '../types';
 import { IsometricNode } from '../diagram/IsometricNode';
 import { loadLesson } from '../content/lessons/loader';
+import { getShuffledOptionOrder } from '../quiz/QuizEngine';
 import { RichText } from './RichText';
 
 type PracticeTab = 'spot' | 'review' | 'math';
@@ -457,10 +458,10 @@ export function PracticePage({
         if (!cancelled) setReviewItems(items);
       } else {
         const fallbackSlugs = [
-          'm1-01-internet-packets',
-          'm1-02-ip-subnet-nat',
-          'm1-04-tcp-udp',
           'm1-05-dns',
+          'm3-03-cors',
+          'm6-02-jwt',
+          'm9-02-retry-idempotency',
         ];
         const loaded = await Promise.all(fallbackSlugs.map((s) => loadLesson(s)));
         const items = loaded.map((l) => {
@@ -686,7 +687,7 @@ export function PracticePage({
               </>
             ) : (
               <>
-                Tuyệt vời — bạn hiện chưa có câu nào làm sai! Dưới đây là <strong>4 tình huống sự cố tổng hợp Module 1</strong> để bạn luyện phản xạ nhanh:
+                Tuyệt vời — bạn hiện chưa có câu nào làm sai! Dưới đây là <strong>4 tình huống sự cố thực chiến (Module 1, 3, 6 &amp; 9)</strong> để bạn luyện phản xạ nhanh:
               </>
             )}
           </div>
@@ -720,29 +721,32 @@ export function PracticePage({
                   <RichText text={q.prompt} />
                 </div>
                 <div className="space-y-1.5">
-                  {q.options.map((opt, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      disabled={answered}
-                      onClick={() => {
-                        setReviewChoices((prev) => ({ ...prev, [key]: idx }));
-                        if (idx === q.correctIndex && wrongEntries.some((e) => e.qid === q.id)) {
-                          onClearWrongQuestion(slug, q.id);
-                        }
-                      }}
-                      className={`w-full text-left px-3 py-2 rounded-lg border-[1.5px] text-xs sm:text-sm cursor-pointer disabled:cursor-default ${
-                        answered && idx === q.correctIndex
-                          ? 'bg-[var(--accent-mint-soft)] border-emerald-600 font-medium'
-                          : answered && chosen === idx
-                            ? 'bg-[var(--accent-rose-soft)] border-rose-600'
-                            : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
-                      }`}
-                    >
-                      <strong className="font-mono-ui mr-2">{String.fromCharCode(65 + idx)}.</strong>
-                      <RichText text={opt} interactive={false} />
-                    </button>
-                  ))}
+                  {getShuffledOptionOrder(q.id, q.options.length).map((origIdx, displayIdx) => {
+                    const opt = q.options[origIdx];
+                    return (
+                      <button
+                        key={origIdx}
+                        type="button"
+                        disabled={answered}
+                        onClick={() => {
+                          setReviewChoices((prev) => ({ ...prev, [key]: origIdx }));
+                          if (origIdx === q.correctIndex && wrongEntries.some((e) => e.qid === q.id)) {
+                            onClearWrongQuestion(slug, q.id);
+                          }
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-lg border-[1.5px] text-xs sm:text-sm cursor-pointer disabled:cursor-default ${
+                          answered && origIdx === q.correctIndex
+                            ? 'bg-[var(--accent-mint-soft)] border-emerald-600 font-medium'
+                            : answered && chosen === origIdx
+                              ? 'bg-[var(--accent-rose-soft)] border-rose-600'
+                              : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
+                        }`}
+                      >
+                        <strong className="font-mono-ui mr-2">{String.fromCharCode(65 + displayIdx)}.</strong>
+                        <RichText text={opt} interactive={false} />
+                      </button>
+                    );
+                  })}
                 </div>
                 {answered && (
                   <div className="text-xs sm:text-sm p-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)]">

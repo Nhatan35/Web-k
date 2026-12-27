@@ -39,6 +39,7 @@ import {
   saveDeliverableNote,
   saveFeynmanNote,
   saveProgress,
+  toggleLabStepChecked,
 } from './store/progress';
 import { useKeyboard } from './hooks/useKeyboard';
 import { Sidebar } from './components/Sidebar';
@@ -81,7 +82,7 @@ const LEVEL_BADGE = {
 
 function parseHash(): { route: TopRoute; slug: string; step: number; glossaryQuery?: string } {
   const raw = window.location.hash.replace(/^#\/?/, '');
-  if (raw.startsWith('roadmap') || raw.startsWith('overview')) {
+  if (!raw || raw.startsWith('roadmap') || raw.startsWith('overview')) {
     return { route: 'overview', slug: AVAILABLE_SLUGS[0], step: 0 };
   }
   if (raw.startsWith('glossary')) {
@@ -158,25 +159,35 @@ export function App() {
     saveProgress(progress);
   }, [progress]);
 
-  // Sync URL hash
+  // Sync URL hash & dynamic document.title for crisp browser tabs/bookmarks
   useEffect(() => {
+    const base = 'Web Giao Tiếp';
     if (route === 'overview') {
       window.history.replaceState(null, '', '#/roadmap');
+      document.title = `Lộ trình 12 Module (69 bài) — ${base}`;
     } else if (route === 'glossary') {
       const q = glossaryQuery ? `?q=${encodeURIComponent(glossaryQuery)}` : '';
       window.history.replaceState(null, '', `#/glossary${q}`);
+      document.title = `Từ điển thuật ngữ — ${base}`;
     } else if (route === 'cheatsheet') {
       window.history.replaceState(null, '', '#/cheatsheets');
+      document.title = `Cheatsheet tổng hợp — ${base}`;
     } else if (route === 'practice') {
       window.history.replaceState(null, '', '#/practice');
+      document.title = `Luyện tập thực chiến — ${base}`;
     } else if (route === 'blueprints') {
       window.history.replaceState(null, '', '#/blueprints');
+      document.title = `Kiến trúc 100 → 10M users — ${base}`;
     } else if (route === 'terminal') {
       window.history.replaceState(null, '', '#/terminal');
+      document.title = `Phòng Lab Terminal — ${base}`;
     } else {
       window.history.replaceState(null, '', `#/${activeSlug}/${stepIndex + 1}`);
+      document.title = lesson
+        ? `${lesson.code} ${lesson.title} — ${base}`
+        : `Bài học — ${base}`;
     }
-  }, [route, activeSlug, stepIndex, glossaryQuery]);
+  }, [route, activeSlug, stepIndex, glossaryQuery, lesson]);
 
   // Listen to manual hash changes / browser back-forward
   useEffect(() => {
@@ -756,6 +767,10 @@ export function App() {
                   key={lesson.slug}
                   lesson={lesson}
                   persistedTerminalTags={progress.completedTerminalTags ?? []}
+                  persistedCheckedSteps={lessonProgress?.labCheckedSteps ?? []}
+                  onToggleStepChecked={(idx) =>
+                    setProgress((p) => toggleLabStepChecked(p, lesson.slug, idx))
+                  }
                   onCompleteTerminalTag={(tag) => setProgress((p) => markTerminalTagDone(p, tag))}
                   onNavigateGlossary={openGlossaryTerm}
                   onNextTab={() => {

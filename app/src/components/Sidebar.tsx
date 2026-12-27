@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronRight,
   Download,
+  FileText,
   Folder,
   Lock,
   Circle,
@@ -12,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import type { ModuleMeta, ProgressState } from '../types';
-import { isLessonCompleted } from '../store/progress';
+import { exportStudyNotebookMarkdown, isLessonCompleted } from '../store/progress';
 
 const FOLDER_COLORS = [
   '#f59e0b',
@@ -98,6 +99,17 @@ export function Sidebar({
     const a = document.createElement('a');
     a.href = url;
     a.download = 'web-comm-progress.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportMarkdown = () => {
+    const md = exportStudyNotebookMarkdown(progress, modules);
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'so-tay-web-giao-tiep.md';
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -296,6 +308,15 @@ export function Sidebar({
             onChange={handleImportFile}
           />
         </div>
+        <button
+          type="button"
+          onClick={handleExportMarkdown}
+          className="w-full inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded text-[11px] font-mono-ui bg-[var(--accent-lavender-soft)] border border-[var(--accent-lavender)] hover:brightness-95 text-[var(--ink-primary)] font-semibold cursor-pointer"
+          title="Xuất toàn bộ ghi chú Feynman & bài làm Deliverable ra file Markdown (.md)"
+        >
+          <FileText className="w-3 h-3" />
+          Xuất Sổ tay Học tập (.md)
+        </button>
       </div>
     </div>
   );

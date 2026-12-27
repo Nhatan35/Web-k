@@ -6,6 +6,7 @@ import {
   Circle,
   Compass,
   Crosshair,
+  FileText,
   Folder,
   Layers,
   Play,
@@ -15,7 +16,7 @@ import {
   Zap,
 } from 'lucide-react';
 import type { ModuleMeta, ProgressState } from '../types';
-import { isLessonCompleted } from '../store/progress';
+import { exportStudyNotebookMarkdown, isLessonCompleted } from '../store/progress';
 
 const FOLDER_COLORS = [
   '#f59e0b',
@@ -125,7 +126,7 @@ export function OverviewPage({
           <div className="space-y-2 max-w-2xl">
             <div className="inline-flex items-center gap-1.5 font-mono-ui text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-[var(--accent-mint-soft)] border border-[var(--accent-mint)] text-[var(--ink-primary)]">
               <BookOpen className="w-3.5 h-3.5" />
-              Lộ trình thực chiến · 12 Module · 69 Bài · 23 Bộ mô phỏng
+              Lộ trình thực chiến · 12 Module · 69 Bài · 27 Bộ mô phỏng
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ink-primary)]">
               Web Giao Tiếp Như Thế Nào — Từ con số 0 đến Kiến trúc 10 Triệu người dùng
@@ -157,6 +158,23 @@ export function OverviewPage({
             >
               <Compass className="w-3.5 h-3.5" />
               Xem Kiến trúc 100 → 10M users
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const md = exportStudyNotebookMarkdown(progress, modules);
+                const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'so-tay-web-giao-tiep.md';
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+              className="btn-framed px-4 py-2 text-xs bg-[var(--accent-lavender-soft)] text-[var(--ink-primary)] inline-flex items-center justify-center gap-1.5"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              Xuất Sổ tay Học tập (.md)
             </button>
           </div>
         </div>

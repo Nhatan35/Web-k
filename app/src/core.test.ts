@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   clearWrongQuestion,
   createDefaultState,
+  exportStudyNotebookMarkdown,
   isLessonCompleted,
   recordQuizResult,
   recordStepVisit,
   saveFeynmanNote,
+  toggleLabStepChecked,
 } from './store/progress';
 import { getShuffledOptionOrder, gradeQuiz } from './quiz/QuizEngine';
 import { resolveDnsQuery } from './simulators/DnsResolverSim';
@@ -52,10 +54,22 @@ describe('Progress store', () => {
     expect(isLessonCompleted(s.lessons['m1-05-dns'])).toBe(true);
   });
 
-  it('persists Feynman self-explanation note', () => {
+  it('persists Feynman self-explanation note, Lab step checkboxes, and Markdown notebook export', () => {
     let s = createDefaultState();
     s = saveFeynmanNote(s, 'm1-05-dns', 'DNS là danh bạ của Internet');
     expect(s.lessons['m1-05-dns'].feynmanNote).toBe('DNS là danh bạ của Internet');
+
+    s = toggleLabStepChecked(s, 'm1-05-dns', 0);
+    s = toggleLabStepChecked(s, 'm1-05-dns', 2);
+    expect(s.lessons['m1-05-dns'].labCheckedSteps).toEqual([0, 2]);
+    s = toggleLabStepChecked(s, 'm1-05-dns', 0);
+    expect(s.lessons['m1-05-dns'].labCheckedSteps).toEqual([2]);
+
+    const md = exportStudyNotebookMarkdown(s, [
+      { code: '01', title: 'Nền tảng mạng', lessons: [{ slug: 'm1-05-dns', code: '1.5', title: 'DNS' }] },
+    ]);
+    expect(md).toContain('Sổ tay Học tập');
+    expect(md).toContain('DNS là danh bạ của Internet');
   });
 });
 

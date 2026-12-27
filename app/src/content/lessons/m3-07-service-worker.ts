@@ -217,7 +217,8 @@ export const m3_07_service_worker: Lesson = {
       {
         heading: '1. Vòng đời Service Worker & Quy tắc Scope (Phạm vi kiểm soát)',
         paragraphs: [
-          'Khác với file JavaScript bình thường tải lại mỗi lần bấm `F5`, Service Worker có một **vòng đời độc lập cấp Origin** gồm 5 trạng thái nối tiếp: **`register` → `install` → `waiting` → `activate` → `idle/terminated`**. Để tiết kiệm RAM và pin, trình duyệt có quyền tạm dừng (terminate) Service Worker khi nó rảnh vài chục giây và tự khởi động lại trong tích tắc ngay khi có sự kiện `fetch` hoặc `push` — do đó **KHÔNG BAO GIỜ lưu trạng thái lâu dài vào biến toàn cục RAM trong `sw.js`** (hãy lưu vào `IndexedDB` hoặc `Cache Storage`)!',
+          'Khác với file JavaScript bình thường tải lại mỗi lần bấm `F5`, Service Worker có một **vòng đời độc lập cấp Origin** gồm 5 trạng thái nối tiếp: **`register` → `install` → `waiting` → `activate` → `idle/terminated`**.',
+          'Để tiết kiệm RAM và pin, trình duyệt có quyền tạm dừng (terminate) Service Worker khi nó rảnh vài chục giây và tự khởi động lại trong tích tắc ngay khi có sự kiện `fetch` hoặc `push` — do đó **KHÔNG BAO GIỜ lưu trạng thái lâu dài vào biến toàn cục RAM trong `sw.js`** (hãy lưu vào `IndexedDB` hoặc `Cache Storage`)!',
           'Một quy tắc quan trọng nữa là **Scope (Phạm vi)**: vị trí đặt file `sw.js` quyết định các URL mà nó được phép chặn. Nếu bạn đặt ở `/sw.js`, nó kiểm soát toàn bộ website (`/`). Nếu bạn đặt ở `/blog/sw.js`, nó **chỉ chặn được các trang nằm dưới `/blog/*`** và không thể chạm vào trang chủ `/` (trừ khi Server gửi thêm header `Service-Worker-Allowed: /`).',
         ],
         bullets: [
@@ -297,7 +298,8 @@ self.addEventListener('push', (event) => {
       {
         heading: '3. Kiến trúc Web Push API: Tại sao cần `FCM / APNs`, `VAPID` và Mã hóa đầu cuối?',
         paragraphs: [
-          'Nhiều người mới nhầm tưởng Web Push hoạt động bằng cách trang web tự mở một kết nối WebSocket chạy ngầm 24/7 về máy chủ của bạn. Hãy thử tính: nếu một chiếc điện thoại ghé qua 50 website và mỗi trang đều mở 1 kết nối nền liên tục đánh thức sóng 4G, viên pin sẽ cạn sạch chỉ sau 2 giờ! Để giải quyết bài toán pin ở quy mô toàn cầu, trình duyệt và hệ điều hành chỉ duy trì **1 kết nối nền siêu tiết kiệm pin duy nhất** tới **Push Service** của hãng (Google FCM cho Chrome/Edge, Apple APNs cho Safari/iOS 16.4+, Mozilla Autopush cho Firefox).',
+          'Nhiều người mới nhầm tưởng Web Push hoạt động bằng cách trang web tự mở một kết nối WebSocket chạy ngầm 24/7 về máy chủ của bạn. Hãy thử tính: nếu một chiếc điện thoại ghé qua 50 website và mỗi trang đều mở 1 kết nối nền liên tục đánh thức sóng 4G, viên pin sẽ cạn sạch chỉ sau 2 giờ!',
+          'Để giải quyết bài toán pin ở quy mô toàn cầu, trình duyệt và hệ điều hành chỉ duy trì **1 kết nối nền siêu tiết kiệm pin duy nhất** tới **Push Service** của hãng (Google FCM cho Chrome/Edge, Apple APNs cho Safari/iOS 16.4+, Mozilla Autopush cho Firefox).',
           'Để luồng giao tiếp 3 bên (**App Server → Push Service → Trình duyệt**) vừa chống được tin rác (spam) vừa giữ kín tuyệt đối nội dung riêng tư của người dùng, chuẩn Web Push sử dụng đồng thời 2 lớp mật mã hiện đại:',
         ],
         bullets: [
@@ -332,7 +334,8 @@ location = /sw.js {
       {
         heading: '5. Nâng tầm trải nghiệm Offline: Background Sync & Web App Manifest (PWA)',
         paragraphs: [
-          'Đọc được dữ liệu khi mất mạng mới chỉ là một nửa của trải nghiệm Offline-first. Nửa còn lại là **người dùng vẫn thao tác ghi/gửi dữ liệu được khi mất sóng** (như bấm nút Gửi bình luận, tạo đơn bán hàng tại quầy POS hoặc bấm Thích bài viết). Thay vì hiện thông báo lỗi đỏ, ứng dụng lưu yêu cầu `POST` vào hàng đợi trong **`IndexedDB`** và đăng ký **Background Sync** (`registration.sync.register("sync-orders")`) — ngay khi điện thoại vừa bước ra khỏi thang máy và bắt lại sóng 4G, trình duyệt tự đánh thức Service Worker đẩy toàn bộ đơn hàng chờ lên Server (kèm **Idempotency-Key** để không tạo trùng đơn)!',
+          'Đọc được dữ liệu khi mất mạng mới chỉ là một nửa của trải nghiệm Offline-first. Nửa còn lại là **người dùng vẫn thao tác ghi/gửi dữ liệu được khi mất sóng** (như bấm nút Gửi bình luận, tạo đơn bán hàng tại quầy POS hoặc bấm Thích bài viết).',
+          'Thay vì hiện thông báo lỗi đỏ, ứng dụng lưu yêu cầu `POST` vào hàng đợi trong **`IndexedDB`** và đăng ký **Background Sync** (`registration.sync.register("sync-orders")`) — ngay khi điện thoại vừa bước ra khỏi thang máy và bắt lại sóng 4G, trình duyệt tự đánh thức Service Worker đẩy toàn bộ đơn hàng chờ lên Server (kèm **Idempotency-Key** để không tạo trùng đơn)!',
           'Cuối cùng, bổ sung tệp **`manifest.json`** khai báo `name`, `icons`, `start_url` và `display: "standalone"` giúp trình duyệt hiển thị lời mời *"Thêm vào màn hình chính"* — biến web của bạn thành ứng dụng PWA thực thụ chạy toàn màn hình không thanh địa chỉ và hỗ trợ đầy đủ Web Push trên cả Android, Desktop lẫn **Safari iOS 16.4+**.',
         ],
       },
@@ -487,10 +490,10 @@ location = /sw.js {
       kind: 'single',
       prompt: 'Vì sao trình duyệt **bắt buộc** Service Worker chỉ được hoạt động qua kết nối **HTTPS** (ngoại trừ `localhost` để lập trình)?',
       options: [
-        'Vì giao thức HTTP không truyền được file có đuôi `.js`',
-        'Vì Service Worker có quyền lực như một máy chủ proxy chặn và chỉnh sửa mọi HTTP request/response của Origin — nếu chạy qua HTTP dễ bị tấn công MITM cấy mã độc chiếm quyền website vĩnh viễn!',
-        'Vì `Cache Storage` chỉ hoạt động trên cổng 443',
-        'Vì chuẩn JSON yêu cầu bắt buộc HTTPS',
+        'Vì trình duyệt chỉ cho phép khởi tạo `Cache Storage` và `IndexedDB` trên cổng mặc định 443 của TLS',
+        'Vì SW chặn sửa được mọi request/response, chạy HTTP dễ bị MITM cấy mã độc kiểm soát lâu dài',
+        'Vì giao thức HTTP/1.1 không hỗ trợ tải song song file `sw.js` cùng lúc với các tài nguyên giao diện HTML',
+        'Vì chuẩn Web Push và JSON bắt buộc phải đi qua tầng mã hóa TLS',
       ],
       correctIndex: 1,
       explanation: 'Nếu tin tặc đánh tráo file `sw.js` qua Wi-Fi công cộng HTTP (MITM), đoạn SW độc hại sẽ nằm lại trên máy nạn nhân và kiểm soát mọi request về sau ngay cả khi nạn nhân đã về nhà. HTTPS chặn đứng rủi ro này.',
@@ -501,9 +504,9 @@ location = /sw.js {
       prompt: 'Chiến lược caching nào của Service Worker trả về ngay lập tức bản lưu sẵn trong `Cache Storage` (≈ 1–2 ms) đồng thời âm thầm gọi ra mạng ở nền để cập nhật bản mới cho lần mở sau?',
       options: [
         'Cache-Only',
-        'Network-First',
-        'Stale-While-Revalidate (SWR)',
-        'Network-Only',
+        'Network-First có đặt ngưỡng timeout ngắn',
+        'Stale-While-Revalidate',
+        'Cache-First có kiểm tra hạn bằng ETag',
       ],
       correctIndex: 2,
       explanation: '**Stale-While-Revalidate** mang lại cả 2 lợi ích: tốc độ hiển thị tức thì cho lần mở hiện tại và dữ liệu tự động tươi mới cho lần mở kế tiếp.',
@@ -514,10 +517,10 @@ location = /sw.js {
       context: 'Đội Web vừa phát hành `sw.js` phiên bản 1 với cấu hình Nginx `Cache-Control: public, max-age=31536000` (1 năm). Sau đó họ phát hiện một lỗi nghiêm trọng khiến `sw.js` chặn hỏng trang thanh toán nên lập tức deploy bản `sw.js` mới sửa lỗi, nhưng hàng nghìn khách hàng cũ vẫn bị kẹt bản hỏng suốt nhiều ngày!',
       prompt: 'Nguyên nhân gốc rễ của sự cố "Zombie Service Worker" này và cách phòng tránh đúng là gì?',
       options: [
-        'Vì trình duyệt không bao giờ cập nhật Service Worker sau lần cài đầu tiên',
-        'Vì chính file `/sw.js` bị cấu hình cache dài hạn (1 năm) khiến trình duyệt dùng bản cũ trong HTTP Cache → phải cấu hình `Cache-Control: no-cache` riêng cho `/sw.js` để trình duyệt luôn kiểm tra thay đổi từng byte từ server',
-        'Vì thiếu cờ `HttpOnly` trên file `/sw.js`',
-        'Vì phải lưu mã nguồn Service Worker vào `localStorage`',
+        'Vì trình duyệt chỉ cài Service Worker đúng một lần và buộc người dùng phải tự gỡ thủ công trong cài đặt',
+        'Vì `/sw.js` bị HTTP Cache giữ lâu → cần đặt `Cache-Control: no-cache` để luôn kiểm tra bản mới',
+        'Vì thiếu lệnh `self.skipWaiting()` bên trong sự kiện `fetch` khiến phiên bản mới không bao giờ tải xuống',
+        'Vì mã nguồn Service Worker phải lưu trong `localStorage` để tránh CDN cache',
       ],
       correctIndex: 1,
       explanation: 'File kịch bản `/sw.js` LUÔN phải phục vụ với `Cache-Control: no-cache` (hoặc `max-age=0`) để trình duyệt lập tức phát hiện thay đổi khi có bản vá hoặc Kill-Switch.',
@@ -528,10 +531,10 @@ location = /sw.js {
       context: 'Một lập trình viên viết handler `fetch` trong `sw.js` để lưu cache cho API danh mục sản phẩm: `const res = await fetch(req); await cache.put(req, res); return res;`. Ngay khi chạy thử, mọi request đều sập với lỗi `TypeError: Failed to execute put on Cache: Response body is already used` (hoặc trang nhận response lỗi).',
       prompt: 'Vì sao đoạn code trên văng lỗi và cách sửa chuẩn xác là gì?',
       options: [
-        'Vì `Cache Storage` không cho phép lưu dữ liệu JSON',
-        'Vì body của đối tượng `Response` là một `ReadableStream` chỉ có thể đọc đúng **1 lần duy nhất** → phải kiểm tra `if (res.ok)` rồi gọi `cache.put(req, res.clone())` trước khi `return res`',
-        'Vì phải gọi `JSON.stringify(res)` rồi lưu vào `localStorage`',
-        'Vì Service Worker không được phép dùng `async/await`',
+        'Vì `Cache Storage` chỉ lưu file tĩnh, từ chối lưu phản hồi API JSON',
+        'Vì stream body của `Response` chỉ đọc 1 lần → cần kiểm tra `res.ok` rồi gọi `res.clone()`',
+        'Vì phải chuyển đổi đối tượng `Response` bằng `JSON.stringify(res)` trước khi ghi xuống `Cache Storage`',
+        'Vì Service Worker không hỗ trợ cú pháp `async/await` bên trong sự kiện `fetch` mà phải dùng `Promise.then`',
       ],
       correctIndex: 1,
       explanation: 'Luồng body của `Response` chỉ consume được 1 lần; muốn vừa ghi vào `Cache Storage` vừa trả về cho trang web thì bắt buộc phải nhân bản bằng `res.clone()`, đồng thời kiểm tra `res.ok` để tránh cache nhầm trang lỗi `500`!',
@@ -541,10 +544,10 @@ location = /sw.js {
       kind: 'single',
       prompt: 'Trong kiến trúc **Web Push API**, vai trò cốt lõi của cặp khóa **VAPID** là gì?',
       options: [
-        'Nén ảnh và tăng tốc độ tải file trong `Cache Storage`',
-        'Xác thực danh tính App Server với Push Service (FCM / APNs) bằng chữ ký số JWT, đảm bảo chỉ đúng chủ nhân ứng dụng mới được phép gửi thông báo đẩy tới endpoint của người dùng',
-        'Thay thế hoàn toàn chứng chỉ TLS/HTTPS của tên miền',
-        'Mở kết nối WebSocket chạy ngầm 24/7 từ trình duyệt về máy chủ',
+        'Mã hóa toàn bộ tệp tĩnh lưu trong `Cache Storage` để chống mã độc đọc dữ liệu khi người dùng ngoại tuyến',
+        'Xác thực danh tính App Server với Push Service (FCM/APNs) bằng chữ ký JWT để chặn gửi spam giả mạo',
+        'Duy trì kết nối WebSocket nền 24/7 giữa Service Worker và máy chủ ứng dụng ngay cả khi đã đóng trình duyệt',
+        'Thay thế chứng chỉ TLS/HTTPS để đăng ký Service Worker trên mạng HTTP',
       ],
       correctIndex: 1,
       explanation: 'VAPID (RFC 8292) dùng cặp khóa bất đối xứng để App Server chứng minh danh tính với Push Service khi đẩy tin, chống bên thứ 3 giả mạo gửi spam.',
@@ -554,7 +557,7 @@ location = /sw.js {
       kind: 'single',
       prompt: 'Nhận định nào sau đây là **SAI** về môi trường thực thi của Service Worker?',
       options: [
-        'Service Worker có thể truy cập `Cache Storage` và `IndexedDB` bất đồng bộ',
+        'Service Worker có thể đọc ghi bất đồng bộ với cả `Cache Storage` lẫn cơ sở dữ liệu `IndexedDB`',
         'Service Worker có thể gọi trực tiếp `document.getElementById()` và `localStorage.getItem()`',
         'Service Worker có thể bị trình duyệt tạm tắt (terminate) khi nhàn rỗi và tự đánh thức lại khi có sự kiện `fetch` hoặc `push`',
         'Service Worker có thể nhận sự kiện `push` và hiển thị thông báo ngay cả khi tất cả các Tab của trang web đã đóng',

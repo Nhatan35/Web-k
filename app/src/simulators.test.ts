@@ -7,6 +7,10 @@ import { containsXssPayload, escapeHtml } from './simulators/XssDemoSim';
 import { buildUnsafeQuery, isInjectionAttempt } from './simulators/SqliDemoSim';
 import { computeTimings } from './simulators/RenderStrategySim';
 import { createInitialQueueState, processQueueTick } from './simulators/QueueDlqSim';
+import { computeWaterfallTiming } from './simulators/WaterfallLatencySim';
+import { evaluateWebhookHmac } from './simulators/WebhookHmacSim';
+import { evaluateSecurityHeaders } from './simulators/SecurityHeadersSim';
+import { computeRangeAbr } from './simulators/RangeAbrSim';
 
 describe('8 new interactive simulators (pure logic)', () => {
   it('computes capped exponential backoff with jitter', () => {
@@ -85,5 +89,90 @@ describe('8 new interactive simulators (pure logic)', () => {
     expect(q.completed.map((j) => j.id)).toEqual(['job-1', 'job-3']);
     expect(q.dlq.map((j) => j.id)).toEqual(['job-2']);
     expect(q.dlq[0].attempts).toBe(3);
+  });
+
+  it('computes accurate 6-phase DevTools waterfall timing across regions & TLS versions', () => {
+    const vn = computeWaterfallTiming({
+      region: 'vn',
+      dnsCached: true,
+      tls13: true,
+      backendMs: 50,
+      payloadKb: 100,
+      bandwidthMbps: 50,
+    });
+    const us = computeWaterfallTiming({
+      region: 'us',
+      dnsCached: false,
+      tls13: false,
+      backendMs: 50,
+      payloadKb: 100,
+      bandwidthMbps: 50,
+    });
+    expect(vn.dnsMs).toBe(1);
+    expect(us.tlsMs).toBeGreaterThan(vn.tlsMs * 10);
+    expect(us.totalMs).toBeGreaterThan(vn.totalMs + 500);
+  });
+
+  it('validates Webhook HMAC signatures and rejects tampered payload or stale replay timestamps', () => {
+    const body = '{"orderId":"ORD-1","amount":500000}';
+    const ok = evaluateWebhookHmac({
+      secret: 'sec_1',
+      originalBody: body,
+      receivedBody: body,
+      sentTimestamp: 1000,
+      nowTimestamp: 1050,
+    });
+    expect(ok.httpStatus).toBe(200);
+
+    const tampered = evaluateWebhookHmac({
+      secret: 'sec_1',
+      originalBody: body,
+      receivedBody: '{"orderId":"ORD-1","amount":5000}',
+      sentTimestamp: 1000,
+      nowTimestamp: 1050,
+    });
+    expect(tampered.httpStatus).toBe(401);
+
+    const replay = evaluateWebhookHmac({
+      secret: 'sec_1',
+      originalBody: body,
+      receivedBody: body,
+      sentTimestamp: 1000,
+      nowTimestamp: 1600,
+    });
+    expect(replay.httpStatus).toBe(400);
+  });
+
+  it('grades OWASP Security Headers from F (0/100) to A+ (100/100)', () => {
+    const none = evaluateSecurityHeaders({
+      hsts: false,
+      csp: false,
+      frameDeny: false,
+      noSniff: false,
+      referrerStrict: false,
+    });
+    expect(none.score).toBe(0);
+    expect(none.grade).toBe('F');
+
+    const full = evaluateSecurityHeaders({
+      hsts: true,
+      csp: true,
+      frameDeny: true,
+      noSniff: true,
+      referrerStrict: true,
+    });
+    expect(full.score).toBe(100);
+    expect(full.grade).toBe('A+');
+  });
+
+  it('computes HTTP 206 Partial Content Range & HLS ABR quality, falling back to 200 on ETag mismatch', () => {
+    const ok = computeRangeAbr({ seekSec: 40, network: '3g', etagChanged: false });
+    expect(ok.statusCode).toBe(206);
+    expect(ok.quality).toBe('360p');
+    expect(ok.contentLength).toBe(ok.endByte - ok.startByte + 1);
+
+    const mismatch = computeRangeAbr({ seekSec: 40, network: 'wifi', etagChanged: true });
+    expect(mismatch.statusCode).toBe(200);
+    expect(mismatch.quality).toBe('1080p');
   });
 });

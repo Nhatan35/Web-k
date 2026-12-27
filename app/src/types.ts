@@ -186,7 +186,11 @@ export type SimulatorId =
   | 'xss-demo'
   | 'sqli-demo'
   | 'render-strategy'
-  | 'queue-dlq';
+  | 'queue-dlq'
+  | 'waterfall-latency'
+  | 'webhook-hmac'
+  | 'security-headers'
+  | 'range-abr';
 
 export type LessonLevel = 'beginner' | 'intermediate' | 'advanced';
 
@@ -270,6 +274,7 @@ export interface LessonProgress {
   wrongQuestionIds: string[];
   feynmanNote: string;
   deliverableNote?: string;
+  labCheckedSteps?: number[];
   completedAt?: string;
 }
 

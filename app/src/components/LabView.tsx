@@ -25,11 +25,17 @@ import { XssDemoSim } from '../simulators/XssDemoSim';
 import { SqliDemoSim } from '../simulators/SqliDemoSim';
 import { RenderStrategySim } from '../simulators/RenderStrategySim';
 import { QueueDlqSim } from '../simulators/QueueDlqSim';
+import { WaterfallLatencySim } from '../simulators/WaterfallLatencySim';
+import { WebhookHmacSim } from '../simulators/WebhookHmacSim';
+import { SecurityHeadersSim } from '../simulators/SecurityHeadersSim';
+import { RangeAbrSim } from '../simulators/RangeAbrSim';
 import { InteractiveTerminal } from './InteractiveTerminal';
 
 interface LabViewProps {
   lesson: Lesson;
   persistedTerminalTags?: string[];
+  persistedCheckedSteps?: number[];
+  onToggleStepChecked?: (stepIdx: number) => void;
   onCompleteTerminalTag?: (tag: string) => void;
   onNavigateGlossary: (term: string) => void;
   onNextTab: () => void;
@@ -112,20 +118,29 @@ function CopyCommand({
 export function LabView({
   lesson,
   persistedTerminalTags = [],
+  persistedCheckedSteps,
+  onToggleStepChecked,
   onCompleteTerminalTag,
   onNavigateGlossary,
   onNextTab,
 }: LabViewProps) {
   const { lab, simulator } = lesson;
   const [extCmd, setExtCmd] = useState<{ cmd: string; expectedOutput?: string; seq: number } | null>(null);
-  const [checkedSteps, setCheckedSteps] = useState<Record<number, boolean>>({});
+  const [localChecked, setLocalChecked] = useState<Record<number, boolean>>({});
   const termAnchorRef = useRef<HTMLDivElement | null>(null);
 
+  const isStepChecked = (idx: number) =>
+    persistedCheckedSteps ? persistedCheckedSteps.includes(idx) : !!localChecked[idx];
+
   const toggleChecked = (idx: number) => {
-    setCheckedSteps((prev) => ({ ...prev, [idx]: !prev[idx] }));
+    if (onToggleStepChecked) {
+      onToggleStepChecked(idx);
+    } else {
+      setLocalChecked((prev) => ({ ...prev, [idx]: !prev[idx] }));
+    }
   };
 
-  const checkedCount = lab.steps.filter((_, idx) => checkedSteps[idx]).length;
+  const checkedCount = lab.steps.filter((_, idx) => isStepChecked(idx)).length;
 
   const handleRunFromStep = (cmd: string, expectedOutput?: string) => {
     setExtCmd((prev) => ({ cmd, expectedOutput, seq: (prev?.seq ?? 0) + 1 }));
@@ -158,6 +173,10 @@ export function LabView({
       {simulator === 'sqli-demo' && <SqliDemoSim />}
       {simulator === 'render-strategy' && <RenderStrategySim />}
       {simulator === 'queue-dlq' && <QueueDlqSim />}
+      {simulator === 'waterfall-latency' && <WaterfallLatencySim />}
+      {simulator === 'webhook-hmac' && <WebhookHmacSim />}
+      {simulator === 'security-headers' && <SecurityHeadersSim />}
+      {simulator === 'range-abr' && <RangeAbrSim />}
 
       {/* Built-in Interactive PowerShell Terminal right in the lesson */}
       <div ref={termAnchorRef}>
@@ -208,7 +227,7 @@ export function LabView({
           </span>
         </div>
         {lab.steps.map((step, idx) => {
-          const isDone = !!checkedSteps[idx];
+          const isDone = isStepChecked(idx);
           return (
             <div
               key={idx}

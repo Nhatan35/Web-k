@@ -10,6 +10,7 @@ export const m11_04_video_stream: Lesson = {
     'Kiến trúc hoàn chỉnh từ lúc tác giả bấm Upload video 4K (2 GB) đến lúc hàng triệu người xem mượt mà không giật: S3 Presigned URL + Multipart Upload, Queue + Parallel FFmpeg Transcoding, đóng gói HLS/DASH (.m3u8 + .m4s), HTTP Range 206, CDN Edge đặt tại nhà mạng, Adaptive Bitrate (ABR) và chống tải lậu bằng Signed Cookies.',
   minutes: 28,
   level: 'advanced',
+  simulator: 'range-abr',
   practicalGoal: {
     goal: 'Tự thiết kế và tối ưu chi phí cho một nền tảng Upload & Phát Video quy mô lớn (EdTech khóa học online, mạng xã hội video ngắn, livestream bán hàng) — không nghẽn Backend khi upload file 2 GB, xem mượt trên cả Wi-Fi lẫn 4G yếu, giảm 95% chi phí băng thông gốc nhờ CDN Edge và khóa chặt link chống tải lậu.',
     applications: [
@@ -182,7 +183,14 @@ export const m11_04_video_stream: Lesson = {
       title: 'Bước 8: Khóa chặt bản quyền khóa học & phim bằng CDN Signed Cookies + DRM!',
       shortTitle: 'Signed Cookie',
       phase: 'solution',
-      body: 'Nếu bạn bán khóa học trả phí mà để link `.m3u8` công khai, chỉ cần 1 học viên mở F12 copy link phát tán lên mạng là cả nghìn người tải sạch toàn bộ khóa học bằng `ffmpeg`! Thay vì ký từng URL cho hàng trăm file `.m4s` (làm hỏng CDN Cache!), Backend xác thực học viên đã mua khóa rồi cấp **CDN Signed Cookie** (hiệu lực 2 giờ, khóa đúng thư mục `/course-12/*`). **CDN Edge** tự kiểm tra chữ ký Cookie ở độ trễ 0ms — ai copy link ra ngoài không có Cookie bị chặn **`403 Forbidden`** ngay tại biên! Với phim bom tấn (Netflix), mã hóa thêm từng đoạn bằng **DRM (Widevine / FairPlay)**.',
+      body: 'Nếu để link `.m3u8` công khai, chỉ cần 1 học viên copy link là cả nghìn người tải lậu khóa học bằng `ffmpeg`! Thay vì ký từng URL cho hàng trăm mảnh `.m4s` (làm hỏng CDN Cache), Backend cấp **CDN Signed Cookie** (hạn 2 giờ, khóa đúng thư mục `/course-12/*`). **CDN Edge** xác thực chữ ký ngay tại biên (0ms về Origin) và chặn **`403 Forbidden`** mọi link lậu!',
+      callouts: [
+        {
+          kind: 'good',
+          title: 'Bảo mật phim bom tấn (Netflix / VieON)',
+          text: 'Với nội dung bản quyền cao cấp, hệ thống mã hóa thêm từng đoạn `.m4s` bằng **DRM (Widevine / FairPlay)** để chống cả quay màn hình lẫn giải mã file offline.',
+        },
+      ],
       visibleNodes: ['api', 'cdn', 'viewer'],
       highlight: ['api', 'cdn'],
       packets: [
@@ -518,10 +526,10 @@ Set-Cookie: CloudFront-Signature=K9xP2...; Path=/course-12/; Domain=.edtech.vn; 
       prompt:
         'Tại sao các nền tảng Video dùng **S3 Presigned URL + Multipart Upload** thay vì gửi nguyên file video 2 GB qua API Backend rồi Backend mới đẩy lên S3?',
       options: [
-        'Vì Object Storage (S3/R2) không cho phép Backend kết nối vào',
-        'Để tách Data Plane nặng khỏi Backend (0 MB băng thông & RAM đi qua API Server), đồng thời Multipart cho phép tải song song nhiều mảnh 10 MB và nối lại đúng mảnh lỗi nếu rớt mạng',
-        'Vì Presigned URL tự động nén video 4K 2 GB xuống còn 50 KB',
-        'Để bỏ qua hoàn toàn bước kiểm tra đăng nhập của tác giả',
+        'Object Storage như S3/R2 không hỗ trợ nhận luồng dữ liệu từ Backend nội bộ mà chỉ chấp nhận kết nối trực tiếp từ trình duyệt',
+        'Tách Data Plane nặng khỏi Backend (0 MB qua API Server) và Multipart cho phép upload song song, resume đúng mảnh lỗi',
+        'Presigned URL tự động nén video 4K dung lượng 2 GB ngay trong quá trình truyền tải xuống còn vài megabyte trước khi lưu vào S3',
+        'Bỏ qua hoàn toàn bước kiểm tra xác thực JWT và kiểm duyệt định dạng tệp phía Backend để rút ngắn độ trễ khởi tạo quá trình tải lên',
       ],
       correctIndex: 1,
       explanation:
@@ -532,10 +540,10 @@ Set-Cookie: CloudFront-Signature=K9xP2...; Path=/course-12/; Domain=.edtech.vn; 
       kind: 'single',
       prompt: 'Cơ chế **Adaptive Bitrate Streaming (ABR)** trong HLS/MPEG-DASH hoạt động như thế nào?',
       options: [
-        'Server ép người xem tải xong toàn bộ file 2 GB mới bắt đầu phát',
-        'Client Player liên tục đo tốc độ mạng & mức bộ đệm thực tế; ở mỗi ranh giới phân đoạn kế tiếp (4–6 giây), Player tự quyết định tải mức chất lượng phù hợp (`360p`/`720p`/`1080p`) từ danh sách `master.m3u8`',
-        'CDN tự động xóa tiếng để tiết kiệm băng thông khi mạng yếu',
-        'Trình duyệt bắt buộc tải lại toàn bộ trang web mỗi khi đổi độ phân giải',
+        'Máy chủ CDN tự đo độ trễ ping của từng người xem rồi chuyển mã trực tiếp luồng video sang `360p` hoặc `1080p` ngay tại nút Edge',
+        'Client Player đo mạng & buffer thực tế rồi ở mỗi mảnh kế tiếp tự chọn tải `360p`/`720p`/`1080p` từ `master.m3u8`',
+        'Trình duyệt buộc phải tải trước toàn bộ tệp `.mp4` ở mức thấp nhất rồi mới nâng dần độ nét bằng cách tải lại trang phát video',
+        'Khi sóng 4G yếu, trình phát tạm tắt hẳn luồng âm thanh và hạ tốc độ khung hình xuống 5fps nhưng vẫn giữ nguyên tệp nguồn `1080p`',
       ],
       correctIndex: 1,
       explanation:
@@ -548,10 +556,10 @@ Set-Cookie: CloudFront-Signature=K9xP2...; Path=/course-12/; Domain=.edtech.vn; 
         'Một startup EdTech tại Việt Nam ra mắt khóa học lập trình bằng cách đặt thẳng file `.mp4` 1.5 GB trên 1 VPS đặt tại Singapore. Lúc 20h00 tối có 500 học viên cùng bấm xem: card mạng VPS lập tức chạm trần 100%, học viên xoay vòng liên tục không tua được và hóa đơn băng thông quốc tế tăng vọt!',
       prompt: 'Kiến trúc chuẩn nào giải quyết triệt để cả tốc độ, trải nghiệm 4G lẫn chi phí?',
       options: [
-        'Mua thêm 30 VPS giống hệt nhau tại Singapore để chứa nguyên file `.mp4` 1.5 GB',
-        'Chuyển mã video sang **HLS đa phân giải** (`360p/720p/1080p`, đoạn 4 giây), lưu trên Object Storage (S3/R2) và phân phối qua **CDN có PoP đặt tại Việt Nam** kèm **Signed Cookies** chống xem chùa',
-        'Bật nén `Gzip` cho file `.mp4` trên Nginx',
-        'Chuyển sang phát video bằng giao thức WebSocket từng byte một',
+        'Mua thêm 20 VPS tại Singapore sau Load Balancer và bật nén `Gzip` mức cao nhất trên Nginx cho toàn bộ tệp `.mp4` 1.5 GB',
+        'Transcode sang HLS đa phân giải (đoạn 4s), lưu Object Storage (S3/R2) và phát qua CDN có PoP tại VN + Signed Cookies',
+        'Chuyển luồng phát `.mp4` từ giao thức HTTP sang WebSocket để đẩy từng gói byte nhị phân trực tiếp từ VPS Singapore về trình duyệt',
+        'Giữ nguyên tệp `.mp4` trên VPS Singapore nhưng tăng băng thông cổng mạng và tắt hoàn toàn tính năng tua nhanh `Range 206`',
       ],
       correctIndex: 1,
       explanation:
@@ -564,10 +572,10 @@ Set-Cookie: CloudFront-Signature=K9xP2...; Path=/course-12/; Domain=.edtech.vn; 
         'Đội vận hành vừa triển khai một buổi Livestream bán hàng bằng **Live HLS**. Để tiết kiệm băng thông Origin, một lập trình viên đã cấu hình nhầm `Cache-Control: public, max-age=86400, immutable` cho TẤT CẢ mọi file trong thư mục livestream (bao gồm cả `playlist.m3u8` lẫn các file `.m4s`)! Hậu quả: sau 12 giây xem bình thường, 100% người xem bị **đứng hình mãi mãi ở đúng giây thứ 12**!',
       prompt: 'Nguyên nhân gốc rễ và cấu hình `Cache-Control` chính xác cho Live HLS là gì?',
       options: [
-        'Vì trong Live HLS, `playlist.m3u8` liên tục thay đổi mỗi 2–4 giây để thêm tên đoạn mới — cache nó 24 giờ khiến người xem không bao giờ thấy các đoạn mới! Phải đặt `max-age=1` cho `playlist.m3u8` và chỉ đặt `max-age=86400, immutable` cho các đoạn `.m4s` đã quay xong',
-        'Vì các file `.m4s` không được phép cache trên CDN',
-        'Vì Live HLS không hoạt động trên giao thức HTTPS',
-        'Vì thiếu nén Gzip trên các đoạn `.m4s`',
+        '`playlist.m3u8` Live đổi liên tục nên cache 24h làm đóng băng danh sách — cần `max-age=1` cho `.m3u8`, chỉ `immutable` cho `.m4s`',
+        'Các phân đoạn `.m4s` trong Live HLS không được phép lưu trên bộ nhớ đệm CDN Edge nên phải đặt `Cache-Control: no-store` cho cả thư mục',
+        'Vì Live HLS không tương thích với cờ `immutable` trên kết nối HTTPS nên trình duyệt tự động đóng kết nối sau đúng 3 phân đoạn đầu tiên',
+        'Do quên bật nén Gzip/Brotli cho các phân đoạn nhị phân `.m4s` nên bộ đệm trình phát bị đầy ở giây thứ 12 và dừng tải đoạn tiếp theo',
       ],
       correctIndex: 0,
       explanation:
@@ -578,10 +586,10 @@ Set-Cookie: CloudFront-Signature=K9xP2...; Path=/course-12/; Domain=.edtech.vn; 
       kind: 'single',
       prompt: 'Tại sao khi bảo vệ video HLS trả phí trên CDN, dùng **Signed Cookies** lại vượt trội hơn việc gắn chuỗi ký **Signed URL (`?sig=...`)** riêng cho từng người vào mỗi file `.m4s`?',
       options: [
-        'Vì Signed Cookies tự mã hóa nội dung video thành chuẩn 8K',
-        'Vì với Signed Cookies, đường dẫn URL của mọi đoạn `.m4s` giữ nguyên giống nhau cho tất cả học viên (đảm bảo tỷ lệ Cache HIT > 98% trên CDN Edge) mà không phải ký lại động 900 URL trong file `.m3u8` cho từng người!',
-        'Vì trình duyệt không hỗ trợ Signed URL',
-        'Vì Signed Cookies tồn tại vĩnh viễn không bao giờ hết hạn',
+        'Signed Cookies tự động mã hóa phần cứng từng khung hình video theo chuẩn Widevine DRM giúp người mua hợp pháp cũng không thể quay màn hình',
+        'URL các mảnh `.m4s` giữ nguyên giống nhau cho mọi học viên (Cache HIT > 98%) và không phải ký động hàng trăm link `.m3u8`',
+        'Các trình duyệt di động iOS/Android không cho phép truyền tham số query string `?sig=...` trong các yêu cầu tải tệp video HLS `.m4s`',
+        'Signed Cookies có thời hạn vĩnh viễn không cần làm mới nên giúp học viên tải toàn bộ khóa học về xem ngoại tuyến dễ dàng hơn',
       ],
       correctIndex: 1,
       explanation:
@@ -591,7 +599,12 @@ Set-Cookie: CloudFront-Signature=K9xP2...; Path=/course-12/; Domain=.edtech.vn; 
       id: 'm11-04-q6',
       kind: 'single',
       prompt: 'Trong 3 giao thức dưới đây, giao thức nào phù hợp nhất cho **cuộc gọi video 2 chiều tương tác trực tiếp (Zoom / Google Meet)** yêu cầu độ trễ dưới 500 mili-giây?',
-      options: ['HLS chuẩn (độ trễ Live 6–20 giây)', 'WebRTC (chạy trên UDP/RTP/SRTP)', 'FTP', 'HTTP Long Polling'],
+      options: [
+        'HLS chuẩn (độ trễ Live 6–20 giây)',
+        'WebRTC (chạy trên UDP/RTP/SRTP)',
+        'MPEG-DASH (phân đoạn HTTP thích ứng)',
+        'HTTP Long Polling (kết nối TCP giữ mở)',
+      ],
       correctIndex: 1,
       explanation:
         'HLS/DASH tối ưu cho mở rộng hàng chục triệu người xem qua CDN HTTP nhưng luôn có độ trễ nhiều giây; giao tiếp video 2 chiều < 500ms cần **WebRTC**.',

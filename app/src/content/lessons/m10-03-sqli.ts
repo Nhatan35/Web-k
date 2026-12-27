@@ -470,10 +470,10 @@ shop.vn => true
       kind: 'single',
       prompt: 'Biện pháp phòng thủ **ĐÚNG GỐC và triệt để nhất** chống lại SQL Injection là gì?',
       options: [
-        'Tắt thông báo lỗi SQL trên giao diện người dùng',
-        'Sử dụng Parameterized Queries / Prepared Statements để tách biệt hoàn toàn cấu trúc câu lệnh SQL với giá trị dữ liệu ở tầng giao thức Database',
-        'Dùng Regex xóa các từ khóa `SELECT`, `UNION` và `DROP` khỏi input',
-        'Đổi tên bảng `users` thành `tbl_x99_secret` để hacker không đoán được',
+        'Tắt hoàn toàn thông báo lỗi SQL chi tiết trên giao diện người dùng và trả về cùng một mã trạng thái `500` chung chung',
+        'Dùng Parameterized Queries / Prepared Statements để tách biệt khung câu lệnh SQL với dữ liệu',
+        'Viết middleware dùng Regex lọc bỏ toàn bộ từ khóa `SELECT`, `UNION`, `DROP` và ký tự dấu nháy đơn ở đầu vào',
+        'Mã hóa tên toàn bộ bảng và cột trong Database thành chuỗi ngẫu nhiên khó đoán kết hợp tường lửa WAF ở tầng biên',
       ],
       correctIndex: 1,
       explanation:
@@ -484,10 +484,10 @@ shop.vn => true
       kind: 'single',
       prompt: 'Trong payload tấn công `admin@shop.vn\' --`, chuỗi ký tự `--` trong SQL có tác dụng gì?',
       options: [
-        'Xóa toàn bộ bảng dữ liệu trong Database',
-        'Biến toàn bộ phần câu lệnh SQL đứng phía sau (như `AND password = \'...\'`) thành chú thích (comment) bị Database bỏ qua hoàn toàn',
-        'Tăng tốc độ tìm kiếm bằng B-Tree Index',
-        'Tự động mã hóa mật khẩu sang Argon2',
+        'Kích hoạt chế độ thực thi đa câu lệnh (stacked queries) để kẻ tấn công nối thêm lệnh xóa bảng ở phía sau',
+        'Biến phần câu lệnh SQL đứng sau (như `AND password = ...`) thành chú thích để DB bỏ qua',
+        'Ép trình tối ưu hóa truy vấn bỏ qua chỉ mục B-Tree Index và trả về bản ghi đầu tiên tìm thấy trong bảng',
+        'Đóng dấu ngoặc kép của chuỗi email hiện tại rồi so sánh mật khẩu với giá trị rỗng mặc định của hệ quản trị DB',
       ],
       correctIndex: 1,
       explanation:
@@ -500,10 +500,10 @@ shop.vn => true
         'Một API tìm kiếm sản phẩm đã dùng Prepared Statement rất chuẩn cho từ khóa `WHERE name ILIKE $1`, nhưng riêng phần sắp xếp lập trình viên viết `ORDER BY ${req.query.sort}` vì thư viện PostgreSQL không cho truyền tên cột vào `$2`. Đội Pentest phát hiện vẫn khai thác được SQL Injection qua tham số `sort`!',
       prompt: 'Cách xử lý chuẩn và an toàn 100% cho phần `ORDER BY` động là gì?',
       options: [
-        'Xóa bỏ hoàn toàn tính năng sắp xếp sản phẩm khỏi trang web',
-        'Ánh xạ tham số `sort` qua một bảng **Allow-list cứng** ở Backend (ví dụ `"price" → "price ASC"`, `"newest" → "created_at DESC"`), rơi về giá trị mặc định nếu không khớp — không bao giờ ghép thẳng chuỗi user gửi vào SQL',
-        'Chỉ cần xóa dấu chấm phẩy `;` khỏi `req.query.sort`',
-        'Chuyển endpoint tìm kiếm từ `GET` sang `POST`',
+        'Dùng hàm thay thế xóa sạch dấu chấm phẩy `;`, chuỗi `--` và khoảng trắng khỏi `req.query.sort` trước khi ghép vào SQL',
+        'Ánh xạ `sort` qua bảng Allow-list cứng ở Backend (như `"price" → "price ASC"`), fallback mặc định nếu sai',
+        'Chuyển endpoint tìm kiếm sang `POST` kèm JSON body để dữ liệu không đi qua URL và được thư viện PostgreSQL tự thoát ký tự',
+        'Bọc trực tiếp biến `req.query.sort` trong cặp dấu nháy kép định danh của PostgreSQL rồi truyền thẳng vào mệnh đề `ORDER BY`',
       ],
       correctIndex: 1,
       explanation:
@@ -516,10 +516,10 @@ shop.vn => true
         'Đội phát triển dùng Prisma ORM nên rất tự tin hệ thống miễn nhiễm SQLi. Nhưng trong trang báo cáo doanh thu cuối quý, một kỹ sư viết truy vấn phức tạp bằng `prisma.$queryRawUnsafe("SELECT * FROM orders WHERE region = \'" + req.query.region + "\'")`. Cuối tuần đó, hệ thống bị hút sạch toàn bộ lịch sử giao dịch!',
       prompt: 'Bài học quan trọng nhất từ sự cố Production này là gì?',
       options: [
-        'Prisma ORM bị lỗi bảo mật nên phải bỏ không dùng ORM nữa',
-        'ORM chỉ tự tham số hóa ở các API chuẩn hoặc tagged template `$queryRaw`; mọi hàm raw nối chuỗi như `$queryRawUnsafe` đều mở lại lỗ hổng SQLi — cần chuyển sang `$queryRaw` tham số hóa và bật SAST/ESLint chặn hàm unsafe trong CI/CD',
-        'Chỉ cần bật HTTPS là `$queryRawUnsafe` sẽ an toàn',
-        'Do bảng `orders` có quá nhiều bản ghi nên Database bị tràn bộ nhớ',
+        'Mọi ORM hiện đại đều ẩn chứa lỗi biên dịch SQL ở báo cáo phức tạp nên phải chuyển toàn bộ truy vấn sang Stored Procedure',
+        'Hàm raw nối chuỗi như `$queryRawUnsafe` vẫn mở lỗ hổng SQLi — phải dùng `$queryRaw` tham số hóa và bật SAST chặn',
+        'Chỉ cần bật mã hóa TLS giữa Backend và PostgreSQL kết hợp đặt giới hạn kích thước tham số URL để vô hiệu hóa `$queryRawUnsafe`',
+        'Nên chạy hàm `escape()` của JavaScript lên `req.query.region` trước khi ghép chuỗi vào `$queryRawUnsafe` để giữ hiệu năng cao',
       ],
       correctIndex: 1,
       explanation:
@@ -529,7 +529,7 @@ shop.vn => true
       id: 'm10-03-q5',
       kind: 'single',
       prompt: 'Một API Node.js + MongoDB viết `db.users.findOne({ email: req.body.email, pass: req.body.pass })` mà không kiểm tra kiểu dữ liệu. Kẻ tấn công gửi JSON `{"email": "admin@shop.vn", "pass": {"$ne": ""}}` và đăng nhập thành công! Đây là lỗi gì?',
-      options: ['CORS Misconfiguration', 'NoSQL Injection', 'CSRF', 'Clickjacking'],
+      options: ['CORS Misconfiguration', 'NoSQL Injection', 'Cross-Site Request Forgery (CSRF)', 'Clickjacking UI Redress'],
       correctIndex: 1,
       explanation:
         'Do không ép kiểu `pass` bắt buộc phải là `string` (bằng Zod/Joi), MongoDB diễn giải object `{"$ne": ""}` thành toán tử "mật khẩu khác rỗng" (luôn ĐÚNG!) và cho vượt qua đăng nhập.',
@@ -539,10 +539,10 @@ shop.vn => true
       kind: 'single',
       prompt: 'Áp dụng **Nguyên tắc tối thiểu quyền (Least Privilege)** cho tài khoản Database mà Web Backend sử dụng hằng ngày nghĩa là gì?',
       options: [
-        'Dùng tài khoản `root` / `postgres` siêu quản trị để tiện chạy migration và sửa lỗi khẩn cấp',
-        'Chỉ cấp đúng quyền tối thiểu cần thiết (như `SELECT, INSERT, UPDATE` trên các bảng nghiệp vụ), tách riêng tài khoản migration và tuyệt đối không cấp `DROP`, `SUPERUSER` hay quyền đọc/ghi file hệ điều hành',
-        'Không đặt mật khẩu cho Database nội bộ để giảm độ trễ kết nối',
-        'Mở công khai cổng 5432 ra toàn Internet để đội Dev làm việc từ xa dễ dàng',
+        'Dùng chung một tài khoản `postgres` toàn quyền nhưng xoay vòng mật khẩu hàng tháng và đặt sau mạng VPC nội bộ để thuận tiện vận hành',
+        'Chỉ cấp quyền tối thiểu (`SELECT/INSERT/UPDATE` trên bảng cần thiết), tách riêng tài khoản migration, không cấp `DROP`/`SUPERUSER`',
+        'Tạo một tài khoản Database riêng cho từng người dùng đăng ký trên ứng dụng web rồi gán quyền đọc ghi trực tiếp trên từng dòng dữ liệu',
+        'Chỉ tắt quyền xóa bảng `DROP` ở tầng ORM của Backend trong khi vẫn giữ nguyên quyền `SUPERUSER` ở PostgreSQL để dễ xử lý sự cố',
       ],
       correctIndex: 1,
       explanation:

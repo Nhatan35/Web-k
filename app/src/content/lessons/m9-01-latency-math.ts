@@ -9,6 +9,7 @@ export const m9_01_latency_math: Lesson = {
   subtitle: 'Hiểu rạch ròi độ trễ (Latency) vs lưu lượng (Throughput), giới hạn tốc độ ánh sáng trong cáp quang, vì sao trung bình nói dối (p50/p95/p99) và kỹ năng ước lượng nhanh trên giấy ăn.',
   minutes: 22,
   level: 'intermediate',
+  simulator: 'waterfall-latency',
   practicalGoal: {
     goal: 'Đọc đúng biểu đồ hiệu năng bằng phân vị p50/p95/p99, chẩn đoán ngay độ trễ do khoảng cách vật lý hay do backend, và tự tính nhẩm QPS, băng thông (Mbps), dung lượng lưu trữ cho một hệ thống web trong 2 phút.',
     applications: [
@@ -223,7 +224,8 @@ export const m9_01_latency_math: Lesson = {
       {
         heading: '1. Bản chất vật lý: Latency vs Bandwidth vs Throughput',
         paragraphs: [
-          'Nhiều kỹ sư mới thường đánh đồng 3 khái niệm này, dẫn đến việc ném tiền sai chỗ khi tối ưu hiệu năng. **Latency** đo **thời gian** (ms, µs) để một đơn vị công việc hoàn thành từ đầu đến cuối. Trong mạng Internet, một gói tin đi qua 4 thành phần độ trễ: **Propagation Delay** (thời gian tín hiệu ánh sáng bay qua chiều dài cáp quang), **Transmission Delay** (thời gian đẩy toàn bộ kích thước gói tin lên đường truyền = Kích thước / Băng thông), **Processing Delay** (router đọc header, kiểm tra bảng định tuyến) và **Queuing Delay** (thời gian gói tin đứng xếp hàng chờ ở router khi mạng nghẽn).',
+          'Nhiều kỹ sư mới thường đánh đồng 3 khái niệm này, dẫn đến việc ném tiền sai chỗ khi tối ưu hiệu năng. **Latency** đo **thời gian** (ms, µs) để một đơn vị công việc hoàn thành từ đầu đến cuối.',
+          'Trong mạng Internet, một gói tin đi qua 4 thành phần độ trễ: **Propagation Delay** (thời gian tín hiệu ánh sáng bay qua chiều dài cáp quang), **Transmission Delay** (thời gian đẩy toàn bộ kích thước gói tin lên đường truyền = Kích thước / Băng thông), **Processing Delay** (router đọc header, kiểm tra bảng định tuyến) và **Queuing Delay** (thời gian gói tin đứng xếp hàng chờ ở router khi mạng nghẽn).',
           'Với API trả về JSON nhỏ (2–20 KB), **Transmission Delay** trên mạng 100 Mbps chỉ khoảng 0.2–1.6ms — gần như không đáng kể! Phần chi phối tuyệt đối chính là **Propagation Delay** (khoảng cách địa lý) và **Queuing/Server Processing Delay**. Ngược lại, khi tải video 4K hoặc backup database 50 GB, **Bandwidth** mới trở thành nút thắt quyết định tổng thời gian tải.',
         ],
         bullets: [
@@ -253,7 +255,8 @@ export const m9_01_latency_math: Lesson = {
         heading: '3. Thống kê hiệu năng: Tại sao phải đo p50, p95, p99 và chống Tail Latency Amplification?',
         paragraphs: [
           'Độ trễ trong hệ thống web **không bao giờ tuân theo phân phối chuẩn (hình chuông đối xứng)**. Nó luôn bị lệch phải (long-tail distribution): phần lớn request nằm gọn trong 10–40ms, nhưng luôn có một chiếc đuôi kéo dài tới vài giây do Garbage Collection pause, CPU bị hàng xóm chiếm dụng trên cloud (noisy neighbor), mất gói TCP phải truyền lại, hoặc một câu SQL khóa bảng.',
-          'Vì vậy, **Average (trung bình cộng)** bị bóp méo và giấu nhẹm nhóm người dùng đau khổ nhất. Thay vào đó, mọi hệ thống quan sát hiện đại (Prometheus, Datadog, Grafana) đo bằng **Histogram** để tính phân vị: **p50** phản ánh trải nghiệm điển hình, **p95** phản ánh ngưỡng bắt đầu khó chịu, và **p99 / p99.9** phơi bày sự cố đuôi chậm. Nguy hiểm hơn, khi một trang gọi song song `N` microservice (fan-out), xác suất dính ít nhất 1 service chậm tuân theo công thức `1 − (0.99)ᴺ`: với `N = 10` là **9.6%**, `N = 20` là **18.2%**, và `N = 100` lên tới **63.4%**!',
+          'Vì vậy, **Average (trung bình cộng)** bị bóp méo và giấu nhẹm nhóm người dùng đau khổ nhất. Thay vào đó, mọi hệ thống quan sát hiện đại (Prometheus, Datadog, Grafana) đo bằng **Histogram** để tính phân vị: **p50** phản ánh trải nghiệm điển hình, **p95** phản ánh ngưỡng bắt đầu khó chịu, và **p99 / p99.9** phơi bày sự cố đuôi chậm.',
+          'Nguy hiểm hơn, khi một trang gọi song song `N` microservice (fan-out), xác suất dính ít nhất 1 service chậm tuân theo công thức `1 − (0.99)ᴺ`: với `N = 10` là **9.6%**, `N = 20` là **18.2%**, và `N = 100` lên tới **63.4%**!',
         ],
         bullets: [
           'Giảm fan-out đồng bộ: dùng BFF/Cache tổng hợp sẵn dữ liệu thay vì gọi chéo 20 microservice theo thời gian thực.',
@@ -445,10 +448,10 @@ export const m9_01_latency_math: Lesson = {
       kind: 'single',
       prompt: 'Yếu tố nào đặt ra giới hạn VẬT LÝ tối thiểu không thể vượt qua cho Latency giữa Hà Nội và bờ Tây nước Mỹ?',
       options: [
-        'Băng thông gói cước Internet của hộ gia đình (100 Mbps hay 1 Gbps)',
-        'Tốc độ truyền ánh sáng trong lõi cáp quang (≈ 200.000 km/s) và quãng đường địa lý khứ hồi',
-        'Dung lượng RAM của trình duyệt người dùng',
-        'Số lượng lõi CPU của máy chủ web',
+        'Băng thông gói cước Internet của người dùng (100 Mbps hay 1 Gbps) và độ rộng kênh truyền dẫn quốc tế',
+        'Tốc độ truyền ánh sáng trong lõi cáp quang và quãng đường địa lý khứ hồi',
+        'Dung lượng bộ nhớ đệm TCP của trình duyệt và kích thước gói tin MTU mặc định',
+        'Số lượng lõi CPU trên máy chủ web và tốc độ giải mã TLS 1.3 của cụm biên',
       ],
       correctIndex: 1,
       explanation: 'Ánh sáng trong lõi thủy tinh cáp quang truyền tối đa ~200.000 km/s. Với quãng đường khứ hồi ~26.000 km cộng độ trễ router, RTT tối thiểu luôn vào khoảng 150–200ms dù bạn nâng cấp băng thông hay CPU mạnh đến đâu.',
@@ -459,10 +462,10 @@ export const m9_01_latency_math: Lesson = {
       context: 'Dashboard giám sát báo Average Latency của API thanh toán là 65ms (đạt chuẩn < 200ms). Tuy nhiên tổng đài CSKH vẫn nhận hàng trăm cuộc gọi phàn nàn màn hình thanh toán xoay tròn 6 giây rồi mới xong.',
       prompt: 'Chỉ số nào đã bị bỏ sót khiến đội kỹ thuật không nhìn thấy sự cố này?',
       options: [
-        'Băng thông tối đa của card mạng máy chủ',
-        'Phân vị đuôi p95 / p99 (Tail Latency)',
-        'Số lượng dòng code trong controller thanh toán',
-        'Giá trị p50 (trung vị)',
+        'Băng thông tối đa trên giao diện mạng của máy chủ thanh toán',
+        'Phân vị đuôi p95 và p99 (Tail Latency)',
+        'Độ trễ trung vị p50 theo từng phút trên toàn cụm API',
+        'Tổng lưu lượng QPS trung bình theo khung giờ trong ngày',
       ],
       correctIndex: 1,
       explanation: 'Average (trung bình cộng) và p50 đều bị kéo thấp bởi 98% request chạy nhanh. Chỉ khi giám sát phân vị p95/p99 mới phát hiện ra nhóm 1–5% request bị kẹt 6 giây.',
@@ -481,10 +484,10 @@ export const m9_01_latency_math: Lesson = {
       context: 'Đội hạ tầng ra mắt tính năng xem ảnh sản phẩm độ phân giải cao. Peak QPS đạt 500 req/s, mỗi response ảnh trung bình 200 KB. Server đang dùng cổng mạng 500 Mbps. Đúng giờ cao điểm, mạng nghẽn cứng và tỷ lệ timeout tăng vọt lên 40%.',
       prompt: 'Tính nhanh băng thông đầu ra (egress) thực tế cần thiết và chỉ ra lỗi nhầm lẫn của đội hạ tầng?',
       options: [
-        'Cần 100 Mbps, cổng 500 Mbps vẫn dư nên lỗi do CPU',
-        'Cần 100 MB/s = 800 Mbps (gấp 8 lần do 1 Byte = 8 bits), vượt xa giới hạn 500 Mbps của cổng mạng!',
-        'Cần 50 Mbps vì ảnh đã nén JPEG',
-        'Cần 10 Gbps nên không thể dùng Internet thông thường',
+        'Cần khoảng 100 Mbps, cổng 500 Mbps vẫn còn dư rộng nên nghẽn chủ yếu do thiếu CPU nén ảnh',
+        'Cần 100 MB/s = 800 Mbps, vượt xa giới hạn 500 Mbps của cổng mạng',
+        'Cần khoảng 50 Mbps vì ảnh đã nén JPEG sẵn nên chỉ cần tối ưu kích thước bộ đệm TCP',
+        'Cần khoảng 400 Mbps cho ảnh gốc và phần vượt ngưỡng phát sinh từ bắt tay TLS ban đầu',
       ],
       correctIndex: 1,
       explanation: '500 req/s × 200 KB = 100.000 KB/s = 100 MB/s. Quy đổi sang đơn vị mạng: 100 MB/s × 8 = 800 Mbps (chưa kể overhead TCP/TLS), vượt quá ngưỡng 500 Mbps nên gây nghẽn cổ chai và drop gói tin hàng loạt.',
@@ -494,10 +497,10 @@ export const m9_01_latency_math: Lesson = {
       kind: 'single',
       prompt: 'Vì sao hiện tượng Tail Latency Amplification trở nên nghiêm trọng trong kiến trúc Microservices?',
       options: [
-        'Vì Microservices không hỗ trợ giao thức TCP Keep-Alive',
-        'Vì 1 request từ user phải đợi nhiều service con song song; chỉ cần 1 service rơi vào p99 chậm là toàn bộ trang web bị chậm theo',
-        'Vì định dạng JSON không hỗ trợ số thập phân',
-        'Vì p99 luôn nhỏ hơn p50 khi chia nhỏ service',
+        'Vì các lời gọi nội bộ giữa Microservices không tái sử dụng kết nối TCP Keep-Alive nên phải bắt tay lại mỗi lần',
+        'Vì 1 request gọi song song nhiều service; chỉ cần 1 service dính p99 chậm là cả trang bị kéo chậm theo',
+        'Vì bộ cân bằng tải luôn chờ toàn bộ máy chủ đạt độ trễ p99 rồi mới tổng hợp dữ liệu JSON trả về client',
+        'Vì khi tách nhỏ dịch vụ, độ trễ p50 của từng service bị cộng dồn theo cấp số nhân thành độ trễ trung bình',
       ],
       correctIndex: 1,
       explanation: 'Khi gọi song song N service độc lập, xác suất dính ít nhất 1 service chậm tăng theo công thức 1 − 0.99ᴺ. Với N = 20, tỷ lệ user bị chậm tăng vọt từ 1% lên tới 18.2%!',

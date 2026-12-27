@@ -238,7 +238,8 @@ export const m7_05_redis_cache: Lesson = {
         heading: '1. Vì sao Redis nhanh gấp 50–100 lần Database quan hệ truyền thống?',
         paragraphs: [
           'Nhiều người lầm tưởng Redis nhanh chỉ nhờ lưu dữ liệu trên RAM thay vì ổ đĩa SSD. Trên thực tế, tốc độ ~100.000 lệnh/giây trên 1 lõi CPU của Redis đến từ **bộ ba thiết kế kỹ thuật kết hợp chặt chẽ**:',
-          'Thứ nhất, **truy cập trực tiếp bộ nhớ RAM** tính bằng nanô-giây thay vì mili-giây đọc đĩa và phân tích câu lệnh SQL/JOIN phức tạp. Thứ hai, luồng thực thi lệnh cốt lõi của Redis chạy **Đơn luồng (Single-Threaded) kết hợp I/O Multiplexing (`epoll`/`kqueue`)**: không tốn chi phí chuyển đổi ngữ cảnh (context switch) giữa các thread và không bao giờ phải tranh chấp khóa (thread lock). Thứ ba, Redis cung cấp sẵn các **cấu trúc dữ liệu tối ưu ở tầng C** (String, Hash, List, Set, Sorted Set, Bitmap, HyperLogLog) giúp xử lý các bài toán đếm, bảng xếp hạng hay giỏ hàng chỉ bằng 1 lệnh O(1) hoặc O(log N) gọn nhẹ.',
+          'Thứ nhất, **truy cập trực tiếp bộ nhớ RAM** tính bằng nanô-giây thay vì mili-giây đọc đĩa và phân tích câu lệnh SQL/JOIN phức tạp. Thứ hai, luồng thực thi lệnh cốt lõi của Redis chạy **Đơn luồng (Single-Threaded) kết hợp I/O Multiplexing (`epoll`/`kqueue`)**: không tốn chi phí chuyển đổi ngữ cảnh (context switch) giữa các thread và không bao giờ phải tranh chấp khóa (thread lock).',
+          'Thứ ba, Redis cung cấp sẵn các **cấu trúc dữ liệu tối ưu ở tầng C** (String, Hash, List, Set, Sorted Set, Bitmap, HyperLogLog) giúp xử lý các bài toán đếm, bảng xếp hạng hay giỏ hàng chỉ bằng 1 lệnh O(1) hoặc O(log N) gọn nhẹ.',
         ],
       },
       {
@@ -259,7 +260,8 @@ export const m7_05_redis_cache: Lesson = {
         heading: '3. Nghệ thuật Cache Invalidation: Update DB trước, DEL Redis sau',
         paragraphs: [
           'Khi bản ghi sản phẩm bị thay đổi, vì sao đa số hệ thống Production chọn **`Update DB → DEL Redis`** thay vì `DEL Redis → Update DB` hay `Update DB → SET Redis`?',
-          'Xét 2 lỗi kinh điển: Nếu bạn **`DEL Redis` trước rồi mới `Update DB`**, ngay trong khoảng trống 10 ms DB đang chạy lệnh `UPDATE`, một request đọc khác bị MISS sẽ đọc nhầm giá cũ từ DB và ghi ngược lại vào Redis → giá cũ nằm lỳ cho tới khi hết TTL! Còn nếu bạn **`Update DB` rồi tự `SET` giá mới đè lên Redis**, khi 2 request ghi A (giá 100k) và B (giá 80k) chạy song song, rất dễ xảy ra tình huống B xong DB sau (DB = 80k) nhưng mạng chậm khiến A xong Redis sau (Redis = 100k) → lệch vĩnh viễn! Do đó **`Update DB → DEL Redis`** kết hợp **TTL hữu hạn** làm lưới an toàn cuối cùng là lựa chọn cân bằng, ít lỗi nhất. Với dữ liệu siêu nhạy cảm nhất quán, đội lớn còn dùng **CDC (Debezium đọc Binlog DB)** để xóa/cập nhật Redis theo đúng thứ tự tuần tự của Database.',
+          'Xét 2 lỗi kinh điển: Nếu bạn **`DEL Redis` trước rồi mới `Update DB`**, ngay trong khoảng trống 10 ms DB đang chạy lệnh `UPDATE`, một request đọc khác bị MISS sẽ đọc nhầm giá cũ từ DB và ghi ngược lại vào Redis → giá cũ nằm lỳ cho tới khi hết TTL! Còn nếu bạn **`Update DB` rồi tự `SET` giá mới đè lên Redis**, khi 2 request ghi A (giá 100k) và B (giá 80k) chạy song song, rất dễ xảy ra tình huống B xong DB sau (DB = 80k) nhưng mạng chậm khiến A xong Redis sau (Redis = 100k) → lệch vĩnh viễn!',
+          'Do đó **`Update DB → DEL Redis`** kết hợp **TTL hữu hạn** làm lưới an toàn cuối cùng là lựa chọn cân bằng, ít lỗi nhất. Với dữ liệu siêu nhạy cảm nhất quán, đội lớn còn dùng **CDC (Debezium đọc Binlog DB)** để xóa/cập nhật Redis theo đúng thứ tự tuần tự của Database.',
         ],
       },
       {
@@ -479,12 +481,12 @@ async function getProductSafe(id: string) {
       kind: 'single',
       prompt: 'Trong chiến lược **Cache-Aside (Lazy Loading)**, khi dữ liệu sản phẩm bị thay đổi, thứ tự thao tác an toàn và phổ biến nhất là gì?',
       options: [
-        'Chỉ sửa trên Redis, không cần sửa Database',
+        'Xóa (`DEL`) key trên Redis trước rồi mới chạy lệnh `UPDATE` vào Database để tránh đọc dữ liệu cũ',
+        'Cập nhật đồng thời cả Redis và Database trong cùng một lệnh `SET` rồi chờ TTL tự động hết hạn',
         'Cập nhật Database trước, sau đó xóa (`DEL`) key tương ứng trên Redis',
-        'Xóa luôn toàn bộ Database và Redis (`FLUSHALL`)',
-        'Không làm gì cả, chờ khách tự nhấn F5 tải lại trình duyệt',
+        'Chỉ ghi giá trị mới vào Redis trước và để cron job đồng bộ xuống Database vào cuối mỗi giờ',
       ],
-      correctIndex: 1,
+      correctIndex: 2,
       explanation:
         'Cập nhật Database (Source of Truth) trước rồi `DEL` key Redis giúp tránh lỗi lệch dữ liệu do ghi đè ngược thứ tự khi có nhiều request cập nhật chạy đồng thời.',
     },
@@ -493,10 +495,10 @@ async function getProductSafe(id: string) {
       kind: 'single',
       prompt: 'Thảm họa **Cache Penetration** (Xuyên thủng Cache) xảy ra trong tình huống nào?',
       options: [
-        'Ổ cứng SSD của máy chủ hết dung lượng',
-        'Hàng loạt request truy vấn các ID KHÔNG HỀ TỒN TẠI khiến cả Redis lẫn DB đều không có dữ liệu, mọi request đều xuyên thẳng xuống đánh sập DB',
-        'Một key hot vừa hết hạn TTL',
-        'Mạng Wi-Fi của người dùng bị rớt',
+        'Hàng chục nghìn key sản phẩm được nạp cùng một giá trị TTL cố định nên đồng loạt hết hạn vào cùng một thời điểm',
+        'Nhiều request truy vấn ID không tồn tại khiến cả Redis lẫn DB đều trống và đánh thẳng xuống DB',
+        'Một key cực nóng vừa hết hạn TTL khiến hàng nghìn request đồng thời lao xuống Database tính lại kết quả',
+        'Dung lượng RAM của Redis chạm ngưỡng `maxmemory` làm hệ thống tự động từ chối mọi lệnh ghi mới',
       ],
       correctIndex: 1,
       explanation:
@@ -509,12 +511,12 @@ async function getProductSafe(id: string) {
         'Lúc 00:00 mỗi ngày, hệ thống chạy cron job nạp sẵn 50.000 sản phẩm vào Redis với cùng một hạn sử dụng `TTL = 3600` giây. Đúng 01:00:00, CPU của PostgreSQL đột ngột vọt lên 100% và toàn bộ website sập trong 3 phút!',
       prompt: 'Đây là thảm họa gì và cách sửa đơn giản, hiệu quả nhất là gì?',
       options: [
-        'Cache Penetration → Cài thêm tường lửa UFW',
-        'Cache Avalanche (Tuyết lở hết hạn đồng loạt) → Cộng thêm thời gian ngẫu nhiên (Jitter, VD: `3600 + random(0..600s)`) vào TTL của từng key',
-        'SQL Injection → Chuyển sang dùng Prepared Statement',
-        'Memory Leak → Khởi động lại server mỗi 30 phút',
+        'Cache Penetration → đặt thêm Bloom Filter phía trước Redis để lọc các mã sản phẩm không tồn tại',
+        'Cache Stampede trên một key nóng → tăng `maxmemory` của Redis lên gấp đôi và tắt chính sách LRU',
+        'Big Key Blocking → thay lệnh xóa đồng bộ `DEL` bằng lệnh giải phóng nền `UNLINK` trên Redis',
+        'Cache Avalanche → cộng thêm độ lệch ngẫu nhiên (Random Jitter) vào TTL của từng key',
       ],
-      correctIndex: 1,
+      correctIndex: 3,
       explanation:
         'Tất cả 50.000 key hết hạn đúng 1 tích tắc tạo cơn sóng tuyết lở đổ vào DB. Random Jitter dàn đều thời điểm hết hạn ra nhiều phút để Database hấp thụ êm ái.',
     },
@@ -523,12 +525,12 @@ async function getProductSafe(id: string) {
       kind: 'single',
       prompt: 'Vì sao chiến lược **Write-Behind (Write-Back)** KHÔNG nên dùng cho nghiệp vụ chuyển khoản ngân hàng?',
       options: [
-        'Vì Write-Behind có tốc độ ghi quá chậm',
-        'Vì dữ liệu mới ghi vào RAM Redis chưa kịp xả xuống Database — nếu Redis mất điện đột ngột sẽ gây mất giao dịch tiền thật!',
-        'Vì Redis không lưu được kiểu dữ liệu số nguyên',
-        'Vì Write-Behind không chạy được qua giao thức HTTPS',
+        'Dữ liệu mới ghi trên RAM Redis chưa kịp xả xuống DB nên có nguy cơ mất giao dịch nếu Redis sự cố',
+        'Write-Behind khóa toàn bộ bảng Database trong suốt quá trình đồng bộ lô nên tốc độ xử lý chậm hơn ghi trực tiếp',
+        'Redis chỉ hỗ trợ kiểu dữ liệu chuỗi không có phép cộng trừ nguyên tử nên dễ gây sai lệch số dư tài khoản',
+        'Chiến lược Write-Behind yêu cầu tắt giao thức mã hóa TLS nội bộ nên vi phạm tiêu chuẩn bảo mật PCI-DSS',
       ],
-      correctIndex: 1,
+      correctIndex: 0,
       explanation:
         'Write-Behind đánh đổi độ bền vững (Durability) để lấy tốc độ ghi cực cao; chỉ nên dùng cho bộ đếm lượt xem, thả tim, bảng xếp hạng sự kiện — tuyệt đối không dùng cho giao dịch tài chính.',
     },
@@ -537,12 +539,12 @@ async function getProductSafe(id: string) {
       kind: 'single',
       prompt: 'Cách nào giúp hóa giải **Cache Stampede (Thundering Herd)** khi 1 key siêu hot vừa hết hạn TTL?',
       options: [
-        'Tắt hoàn toàn Redis để đọc thẳng Database',
-        'Dùng khóa phân tán nguyên tử (`SET lock <token> NX PX`) hoặc Singleflight để chỉ cho DUY NHẤT 1 request xuống DB nạp lại cache, hoặc làm mới nền trước khi hết hạn',
-        'Đổi tên bảng trong PostgreSQL',
-        'Tăng kích thước file JSON lên 20 MB',
+        'Chuyển toàn bộ các key nóng sang chế độ không đặt TTL (`-1`) và chỉ xóa thủ công bằng lệnh `KEYS *` mỗi khi đổi giá',
+        'Gọi tách rời hai lệnh `SETNX lock 1` rồi `EXPIRE lock 5` kết hợp tăng `max_connections` của PostgreSQL lên mức tối đa',
+        'Dùng khóa nguyên tử (`SET lock <token> NX PX`) / Singleflight cho 1 request nạp DB, hoặc làm mới nền trước hạn',
+        'Bật chính sách `noeviction` trên Redis để đảm bảo các key siêu nóng không bao giờ bị đẩy ra khỏi bộ nhớ RAM',
       ],
-      correctIndex: 1,
+      correctIndex: 2,
       explanation:
         'Mutex Lock / Singleflight ngăn hàng nghìn request đồng thời cùng lao xuống DB tính lại 1 kết quả giống hệt nhau; còn Early Refresh giúp key hot không bao giờ bị MISS.',
     },
@@ -553,10 +555,10 @@ async function getProductSafe(id: string) {
         'Công ty đặt cả Cache danh sách sản phẩm lẫn Session đăng nhập của 200.000 người dùng trên cùng 1 máy chủ Redis 4 GB với cấu hình `maxmemory-policy allkeys-lru`. Đêm khuyến mãi 11.11, lượng sản phẩm mới được cache tăng đột biến chạm trần 4 GB — ngay lập tức hàng chục nghìn khách đang ở bước thanh toán bị văng đăng xuất hàng loạt!',
       prompt: 'Nguyên nhân gốc rễ là gì và cách khắc phục kiến trúc đúng đắn nhất?',
       options: [
-        'Do Nginx không hỗ trợ HTTPS nên trình duyệt tự xóa Cookie',
-        'Do dùng chung 1 cụm Redis có `allkeys-lru`: khi đầy RAM, Redis đã đuổi luôn các key Session ít truy cập gần đây; cần tách riêng cụm Redis Cache và cụm Redis Session',
-        'Do Redis chỉ hỗ trợ tối đa 1.000 key cùng lúc',
-        'Do thiếu Random Jitter trên khóa đăng nhập',
+        'Chính sách `allkeys-lru` tự động xóa toàn bộ key không có TTL trước tiên → chỉ cần gắn TTL cố định cho Session',
+        'Dùng chung 1 cụm `allkeys-lru` khiến Redis đuổi nhầm key Session khi đầy RAM → cần tách riêng 2 cụm',
+        'Lưu lượng 11.11 làm đầy hàng đợi kết nối của Redis khiến trình duyệt không xác thực được Cookie phiên đăng nhập',
+        'Thiếu Random Jitter cho các key Session khiến 200.000 phiên đăng nhập hết hạn đồng loạt đúng lúc cao điểm',
       ],
       correctIndex: 1,
       explanation:

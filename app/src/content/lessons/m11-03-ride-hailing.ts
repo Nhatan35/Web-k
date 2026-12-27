@@ -10,6 +10,7 @@ export const m11_03_ride_hailing: Lesson = {
     'Giải mã trọn vẹn kiến trúc định vị & ghép xe tốc độ cao từ số 0: xử lý 125.000 gói GPS/giây bằng Redis GEO, chỉ mục không gian Geohash & lưới lục giác Uber H3, xếp hạng ETA + Batch Matching, Distributed Lock chống 2 khách đặt trùng 1 xe và Live Tracking qua WebSocket/SSE.',
   minutes: 28,
   level: 'advanced',
+  simulator: 'realtime-compare',
   practicalGoal: {
     goal: 'Thiết kế hoàn chỉnh kiến trúc hệ thống định vị & điều phối thời gian thực (gọi xe, giao đồ ăn, shipper giao hàng nhanh) chịu được hàng trăm nghìn lượt cập nhật GPS/giây, tìm xe gần nhất dưới 5ms và không bao giờ ghép trùng 2 khách vào cùng 1 tài xế.',
     applications: [
@@ -523,10 +524,10 @@ const gpsPacket = {
       prompt:
         'Tại sao hệ thống gọi xe lưu tọa độ GPS trực tiếp của hàng trăm nghìn tài xế vào **Redis GEO (RAM)** thay vì cập nhật thẳng vào bảng PostgreSQL trên ổ đĩa?',
       options: [
-        'Vì PostgreSQL không lưu được số thập phân tọa độ',
-        'Vì tốc độ cập nhật GPS cực cao (hàng trăm nghìn write/s) và dữ liệu vị trí cũ sau 4 giây không còn giá trị tìm xe — lưu RAM giúp đạt độ trễ < 5ms và tránh nát I/O ổ đĩa',
-        'Vì Redis GEO miễn phí bản đồ vệ tinh Google Maps',
-        'Vì PostgreSQL không thể chạy truy vấn `SELECT`',
+        'PostgreSQL không hỗ trợ lưu tọa độ kinh độ/vĩ độ dạng số thập phân và không thể tính khoảng cách giữa hai điểm địa lý',
+        'Tải ghi GPS cực cao và vị trí chỉ nóng vài giây — lưu RAM đạt độ trễ < 5ms, tránh nát I/O ổ đĩa',
+        'Redis GEO tích hợp sẵn dữ liệu bản đồ đường một chiều và tình trạng kẹt xe thời gian thực miễn phí từ vệ tinh GPS',
+        'PostgreSQL chỉ cho phép tối đa một nghìn lượt `UPDATE` mỗi phút trên cùng một bảng nên không thể lưu trạng thái tài xế',
       ],
       correctIndex: 1,
       explanation:
@@ -537,10 +538,10 @@ const gpsPacket = {
       kind: 'single',
       prompt: 'Cấu trúc không gian **Geohash** (bên dưới Redis GEO) giúp tìm tài xế trong bán kính 2 km nhanh vượt trội bằng cách nào?',
       options: [
-        'Gửi tin nhắn SMS hỏi từng tài xế xem họ đang đứng ở đâu',
-        'Mã hóa tọa độ 2 chiều `(lat, lng)` thành một giá trị 1 chiều bảo toàn lân cận lưu trên Sorted Set, biến bài toán quét toàn bảng O(N) thành tra cứu chỉ mục O(log N)',
-        'Tự động xóa hết tài xế nào chạy nhanh quá 40 km/h',
-        'Chuyển đổi tọa độ GPS thành địa chỉ IPv4',
+        'Gửi tín hiệu thăm dò trực tiếp tới từng thiết bị tài xế trong thành phố rồi lọc theo độ trễ phản hồi mạng để ước lượng khoảng cách',
+        'Mã hóa tọa độ 2D `(lat, lng)` thành khóa 1D bảo toàn lân cận trên Sorted Set, giảm quét O(N) xuống O(log N)',
+        'Tự động loại bỏ khỏi bộ nhớ mọi tài xế đang di chuyển quá 40 km/h và chỉ giữ lại các xe đang dừng đỗ gần trục đường chính',
+        'Phân chia toàn bộ thành phố thành các bảng SQL riêng theo từng phường xã rồi chạy tìm kiếm nhị phân theo địa chỉ IP của tài xế',
       ],
       correctIndex: 1,
       explanation:
@@ -553,10 +554,10 @@ const gpsPacket = {
         'Giờ tan tầm trời mưa tại Quận 1, khách An và khách Bình đứng sát nhau cùng bấm đặt xe trong cùng 10 mili-giây. Hai worker của Dispatch Service cùng gọi `GEOSEARCH`, cùng thấy Tài xế X đang đứng gần nhất và cùng bắn thông báo nhận cuốc tới Tài xế X — kết quả hệ thống tạo ra 2 chuyến trùng cho cùng 1 chiếc xe!',
       prompt: 'Cơ chế nào giải quyết triệt để lỗi Race Condition này?',
       options: [
-        'Giới hạn cả TP.HCM chỉ cho phép 1 khách đặt xe mỗi giây',
-        'Sử dụng khóa phân tán nguyên tử trên Redis (`SET lock:driver:X trip_id NX EX 20`) trước khi gửi Offer (kèm Lua Script mở khóa an toàn) — chỉ duy nhất 1 chuyến thắng khóa được mời Tài xế X',
-        'Tăng tần suất gửi GPS của tài xế lên 10 lần/giây',
-        'Đổi màu icon chiếc xe trên bản đồ sang màu xanh lá',
+        'Đặt Rate Limit toàn thành phố chỉ cho phép một yêu cầu đặt xe được xử lý mỗi giây để hai Worker Dispatch không bao giờ chạy song song',
+        'Dùng khóa nguyên tử Redis `SET lock:driver:X trip_id NX EX 20` (kèm Lua Unlock) — chỉ 1 chuyến thắng khóa gửi Offer',
+        'Tăng tần suất gửi tọa độ GPS của tài xế lên 10 lần/giây để `GEOSEARCH` phát hiện nhanh hơn khi tài xế vừa bắt đầu di chuyển đón khách',
+        'Cho phép gửi đồng thời cả hai Offer rồi để ứng dụng trên điện thoại của tài xế tự hủy chuyến nào có giá cước thấp hơn sau khi nhận',
       ],
       correctIndex: 1,
       explanation:
@@ -569,10 +570,10 @@ const gpsPacket = {
         'Sau khi đưa ứng dụng gọi xe chạy thử nghiệm 1 tuần tại TP.HCM, đội vận hành phát hiện một lỗi kỳ lạ: vào lúc 11 giờ đêm, bản đồ vẫn hiện hàng nghìn tài xế ở Quận 1 và hệ thống liên tục gửi Offer cho họ nhưng không ai phản hồi (timeout 15 giây liên tục!). Kiểm tra lại thì những tài xế đó đã tắt điện thoại đi ngủ từ 9 giờ tối!',
       prompt: 'Nguyên nhân gốc rễ trong Redis GEO và cách khắc phục triệt để là gì?',
       options: [
-        'Vì Redis GEO không hỗ trợ đặt TTL riêng cho từng phần tử trong Sorted Set → cần lưu thêm khóa phụ `SETEX driver:alive:{id} 30 1` để lọc xe offline khi tìm kiếm và chạy job nền `ZREM` dọn sạch "tài xế ma"',
-        'Vì điện thoại tài xế bị hết bộ nhớ trong',
-        'Vì khoảng cách bán kính 2 km quá nhỏ',
-        'Vì thiếu chứng chỉ TLS 1.3 trên bản đồ',
+        'Redis GEO không có TTL cho từng phần tử → cần khóa phụ `driver:alive:{id}` (TTL 30s) để lọc và job `ZREM` dọn',
+        'Điện thoại tài xế tự động lưu đệm tọa độ cuối cùng vào bộ nhớ trong rồi tiếp tục gửi tín hiệu GPS ảo lên server dù đã tắt màn hình',
+        'Bán kính tìm kiếm `BYRADIUS 2 km` quá hẹp khiến Redis trả về bản sao cache cũ trong bộ nhớ thay vì đọc dữ liệu vị trí mới nhất',
+        'Do thiếu cờ `EXPIRE` trên toàn bộ key `drivers:hcm` nên Redis tự động giữ lại danh sách tài xế đã đăng xuất sang ngày hôm sau',
       ],
       correctIndex: 0,
       explanation:
@@ -583,10 +584,10 @@ const gpsPacket = {
       kind: 'single',
       prompt: 'Lý do kỹ thuật khiến Uber phát minh ra lưới lục giác **H3** thay vì dùng lưới hình vuông (Geohash) cho bài toán phân tích vùng và nhân giá giờ cao điểm (Surge Pricing) là gì?',
       options: [
-        'Vì hình lục giác tốn ít RAM gấp 100 lần hình vuông',
-        'Vì trong lưới lục giác, khoảng cách từ tâm 1 ô tới tâm tất cả 6 ô hàng xóm đều bằng nhau tuyệt đối (không bị lệch góc chéo xa gấp √2 ≈ 1.41× như hình vuông), giúp tính phân bố cung–cầu và bán kính đồng đều chính xác',
-        'Vì hình vuông không thể lưu tọa độ kinh độ và vĩ độ',
-        'Vì Google Maps chỉ vẽ được hình lục giác',
+        'Lưới lục giác H3 tiêu tốn dung lượng bộ nhớ RAM ít hơn gấp 100 lần so với Geohash vì không cần lưu tọa độ kinh độ và vĩ độ',
+        'Tâm ô lục giác cách đều cả 6 ô hàng xóm (không bị lệch góc chéo √2 ≈ 1.41× như ô vuông), tính vùng & Surge chuẩn hơn',
+        'Geohash hình vuông không hỗ trợ truy vấn phân cấp theo nhiều mức độ thu phóng và chỉ hoạt động chính xác quanh đường xích đạo',
+        'Các thư viện bản đồ di động như Google Maps và Apple Maps chỉ hỗ trợ dựng lớp nhiệt cung–cầu (heatmap) dưới dạng đa giác lục giác',
       ],
       correctIndex: 1,
       explanation:
@@ -597,10 +598,10 @@ const gpsPacket = {
       kind: 'single',
       prompt: 'Chiến lược **Sharding (Phân mảnh)** tự nhiên và hiệu quả nhất cho tầng Location & Matching của ứng dụng gọi xe hoạt động toàn quốc là gì?',
       options: [
-        'Chia theo mã băm của `driver_id % 8` trên toàn quốc',
-        'Chia theo **Khu vực địa lý / Thành phố** (cụm TP.HCM, cụm Hà Nội, cụm Đà Nẵng...) vì mọi thao tác tìm xe và ghép chuyến đều mang tính cục bộ theo địa lý, giúp truy vấn 1 shard duy nhất và cô lập lỗi',
-        'Dồn hết toàn bộ Đông Nam Á về 1 máy chủ Redis duy nhất ở Singapore',
-        'Chia ngẫu nhiên theo giây đặt xe chẵn hay lẻ',
+        'Phân mảnh theo mã băm `driver_id % 8` trên toàn quốc để đảm bảo số lượng tài xế phân bổ đều tuyệt đối trên tất cả 8 máy chủ Redis',
+        'Shard theo Khu vực địa lý / Thành phố (`hcm`, `hn`, `dn`) để tìm xe cục bộ trên 1 shard và cô lập sự cố',
+        'Gom toàn bộ tài xế Đông Nam Á về một cụm Redis tập trung đặt tại Singapore để tối ưu các chuyến xe liên tỉnh xuyên biên giới',
+        'Phân mảnh luân phiên theo giây đặt xe chẵn hoặc lẻ kết hợp nhân bản toàn bộ dữ liệu GPS sang tất cả các máy chủ trong cụm',
       ],
       correctIndex: 1,
       explanation:

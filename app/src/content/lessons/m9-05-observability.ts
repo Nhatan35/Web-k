@@ -285,7 +285,8 @@ export const m9_05_observability: Lesson = {
       {
         heading: '2. Bộ chỉ số RED, USE và tại sao Average luôn che giấu sự cố thật',
         paragraphs: [
-          'Để không bị ngợp giữa hàng nghìn biểu đồ vô nghĩa, SRE áp dụng đúng 2 khung chỉ số kinh điển: (1) **RED Method** (của Tom Wilkie) dành cho mọi dịch vụ hướng yêu cầu (API, Microservices): **Rate** (số req/giây), **Errors** (số hoặc % req lỗi 5xx), và **Duration** (phân bố độ trễ dùng Histogram để tính **p50, p95, p99**). (2) **USE Method** (của Brendan Gregg) dành cho hạ tầng máy chủ (CPU, RAM, Disk, Network): **Utilization** (% đang dùng), **Saturation** (độ dài hàng đợi chờ), và **Errors** (lỗi phần cứng/rớt gói).',
+          'Để không bị ngợp giữa hàng nghìn biểu đồ vô nghĩa, SRE áp dụng đúng 2 khung chỉ số kinh điển: (1) **RED Method** (của Tom Wilkie) dành cho mọi dịch vụ hướng yêu cầu (API, Microservices): **Rate** (số req/giây), **Errors** (số hoặc % req lỗi 5xx), và **Duration** (phân bố độ trễ dùng Histogram để tính **p50, p95, p99**).',
+          '(2) **USE Method** (của Brendan Gregg) dành cho hạ tầng máy chủ (CPU, RAM, Disk, Network): **Utilization** (% đang dùng), **Saturation** (độ dài hàng đợi chờ), và **Errors** (lỗi phần cứng/rớt gói).',
           'Không bao giờ đánh giá tốc độ API bằng **Average (Trung bình cộng)**! Phân bố độ trễ mạng có "đuôi dài" (long-tail): 99% request xong trong 40ms nhưng 1% dính garbage collection hoặc lock DB mất 6.000ms sẽ kéo trung bình chỉ lên 99ms — trông hoàn toàn bình thường nhưng đang làm hỏng trải nghiệm của hàng chục nghìn khách hàng. Luôn theo dõi **p95 và p99** (tính từ Prometheus Histogram, không bao giờ cộng rồi chia trung bình p99 của nhiều pod lại với nhau!).',
         ],
       },
@@ -318,7 +319,8 @@ Biểu đồ Waterfall trên Jaeger / Grafana Tempo cho trace_id = 4bf92f35...47
       {
         heading: '4. Structured Logging (JSON), Correlation và Quy tắc che giấu PII/Secret',
         paragraphs: [
-          'Log dạng văn xuôi (`[ERROR] Payment failed for user an@gmail.com`) chỉ phù hợp khi học bài đầu tiên: máy tính không thể vẽ biểu đồ hay lọc chính xác theo `duration_ms > 1000` hay `error_code = "BANK_TIMEOUT"` bằng regex chậm chạp. Chuẩn Production bắt buộc dùng **Structured Logging (JSON phẳng 1 dòng / sự kiện)** với các thư viện hiệu năng cao (Pino cho Node.js, Zap/slog cho Go, SLF4J + Logstash encoder cho Java), tự động tiêm `trace_id`, `span_id`, `service` từ AsyncLocalStorage / Context và chạy qua bộ lọc **Redaction** trước khi ghi ra `stdout`.',
+          'Log dạng văn xuôi (`[ERROR] Payment failed for user an@gmail.com`) chỉ phù hợp khi học bài đầu tiên: máy tính không thể vẽ biểu đồ hay lọc chính xác theo `duration_ms > 1000` hay `error_code = "BANK_TIMEOUT"` bằng regex chậm chạp.',
+          'Chuẩn Production bắt buộc dùng **Structured Logging (JSON phẳng 1 dòng / sự kiện)** với các thư viện hiệu năng cao (Pino cho Node.js, Zap/slog cho Go, SLF4J + Logstash encoder cho Java), tự động tiêm `trace_id`, `span_id`, `service` từ AsyncLocalStorage / Context và chạy qua bộ lọc **Redaction** trước khi ghi ra `stdout`.',
         ],
         code: {
           language: 'json',
@@ -544,10 +546,10 @@ Biểu đồ Waterfall trên Jaeger / Grafana Tempo cho trace_id = 4bf92f35...47
       kind: 'single',
       prompt: '3 trụ cột cốt lõi tạo nên một hệ thống Observability hiện đại gồm những gì?',
       options: [
-        'HTML, CSS và JavaScript',
+        'Health Checks, Auto-Scaling Policies và Load Balancing',
         'Metrics, Distributed Traces và Structured Logs',
-        'DNS, TCP và HTTP',
-        'Firewall, VPN và Load Balancer',
+        'CPU Profiling, Memory Heap Dumps và Thread Snapshots',
+        'API Gateways, Service Meshes và Circuit Breakers',
       ],
       correctIndex: 1,
       explanation:
@@ -558,10 +560,10 @@ Biểu đồ Waterfall trên Jaeger / Grafana Tempo cho trace_id = 4bf92f35...47
       kind: 'single',
       prompt: 'Bộ chỉ số **RED Metrics** chuyên dùng để giám sát các dịch vụ web/API viết tắt của 3 yếu tố nào?',
       options: [
-        'RAM, Ethernet, Disk',
-        'Rate (tốc độ request), Errors (tỷ lệ lỗi), Duration (phân bố độ trễ)',
-        'Retry, Encryption, Database',
-        'Redis, Elasticsearch, Docker',
+        'RAM (bộ nhớ), Ethernet (băng thông mạng), Disk (tốc độ đọc ghi đĩa)',
+        'Rate (lưu lượng), Errors (tỷ lệ lỗi), Duration (độ trễ)',
+        'Retries (số lần thử lại), Encryption (mã hóa TLS), Deadlines (hạn chờ)',
+        'Requests (kết nối mở), Exceptions (ngoại lệ), Database (tải truy vấn)',
       ],
       correctIndex: 1,
       explanation:
@@ -574,10 +576,10 @@ Biểu đồ Waterfall trên Jaeger / Grafana Tempo cho trace_id = 4bf92f35...47
         'Một kỹ sư mới gắn nhãn `labels: { user_id, order_id }` vào Prometheus Counter `checkout_requests_total` cho sàn thương mại điện tử có 3 triệu đơn hàng/ngày. Sau 40 phút deploy, toàn bộ cụm server Prometheus tràn RAM (OOMKilled) và sập hoàn toàn!',
       prompt: 'Nguyên nhân trực tiếp làm sập Prometheus là gì?',
       options: [
-        'Prometheus không hỗ trợ đếm số nguyên lớn hơn 1 triệu',
-        'Lỗi High-Cardinality Explosion: đưa giá trị gần như vô hạn (`user_id`, `order_id`) làm label metric tạo ra hàng triệu chuỗi thời gian làm nổ RAM',
-        'Thiếu chứng chỉ HTTPS/TLS cho cổng 9090 của Prometheus',
-        'Do bật Tail-based Sampling 5%',
+        'Prometheus Counter bị tràn kiểu số nguyên 32-bit khi tổng số đơn hàng vượt ngưỡng vài triệu mỗi ngày',
+        'Lỗi High-Cardinality Explosion: gắn `user_id`/`order_id` làm label tạo hàng triệu chuỗi thời gian gây nổ RAM',
+        'Thiếu cấu hình Tail-based Sampling 5% trên OpenTelemetry Collector khiến lượng metric gửi về tăng đột biến gấp 20 lần',
+        'Chu kỳ thu thập scrape interval mặc định quá ngắn khiến cổng 9090 bị nghẽn kết nối TCP và tích tụ bộ đệm không giải phóng',
       ],
       correctIndex: 1,
       explanation:
@@ -589,10 +591,10 @@ Biểu đồ Waterfall trên Jaeger / Grafana Tempo cho trace_id = 4bf92f35...47
       prompt:
         'Làm thế nào OpenTelemetry / Jaeger ghép được 5 bước xử lý nằm trên 5 microservices khác nhau thành một sơ đồ Waterfall duy nhất cho 1 lượt thanh toán?',
       options: [
-        'Tự đoán dựa theo đồng hồ hệ thống của 5 máy chủ',
-        'Truyền cùng một mã `trace_id` và `parent_span_id` qua HTTP/gRPC/Queue header chuẩn W3C `traceparent` xuyên suốt chuỗi gọi',
-        'Bắt buộc gộp cả 5 microservices về chung 1 file code Monolith',
-        'Dựa vào địa chỉ IP của trình duyệt người dùng',
+        'Đồng bộ thời gian chính xác bằng NTP rồi tự động đối chiếu các bản ghi có mốc timestamp gần nhau nhất',
+        'Truyền `trace_id` và `parent_span_id` qua header W3C `traceparent` xuyên suốt chuỗi gọi',
+        'Gom nhóm toàn bộ request dựa trên địa chỉ IP gốc của người dùng kết hợp mã phiên đăng nhập trong Cookie',
+        'Yêu cầu OpenTelemetry Collector quét toàn bộ file log văn bản rồi dùng biểu thức chính quy nối theo mã đơn hàng',
       ],
       correctIndex: 1,
       explanation:
@@ -605,10 +607,10 @@ Biểu đồ Waterfall trên Jaeger / Grafana Tempo cho trace_id = 4bf92f35...47
         'Lúc 12:15 trưa, nhiều khách hàng VIP gọi tổng đài phàn nàn thanh toán phải đợi 8 giây mới xong. Nhưng kỹ sư mở biểu đồ `Average Latency` thấy con số chỉ là 140ms (rất đẹp) nên tưởng khách bị yếu mạng 4G!',
       prompt: 'Tại sao kỹ sư lại bị đánh lừa và cần sửa biểu đồ thế nào?',
       options: [
-        'Vì Average che giấu phần đuôi dài (long-tail) khi 98% request nhanh còn 2% treo 8 giây → cần dùng Prometheus Histogram vẽ **p95 và p99 Latency**',
-        'Vì mạng 4G luôn chậm 8 giây vào buổi trưa',
-        'Vì cần đổi định dạng JSON sang XML để đo chính xác hơn',
-        'Vì chỉ cần theo dõi chỉ số CPU là đủ biết API có chậm hay không',
+        'Average che giấu phần đuôi chậm (2% treo 8 giây) → cần dùng Histogram vẽ p95 và p99 Latency',
+        'Biểu đồ đang đo độ trễ theo đơn vị mili-giây thay vì micro-giây nên làm tròn mất các request phản hồi chậm',
+        'Prometheus Counter không tính được thời gian chờ trên mạng di động nên cần chuyển sang giám sát mức sử dụng CPU',
+        'Do 98% request đi qua CDN Cache nên biểu đồ chỉ đo được ở biên mạng; cần cộng trung bình p99 của từng pod lại',
       ],
       correctIndex: 0,
       explanation:
@@ -619,10 +621,10 @@ Biểu đồ Waterfall trên Jaeger / Grafana Tempo cho trace_id = 4bf92f35...47
       kind: 'single',
       prompt: 'Ưu điểm lớn nhất của **Tail-based Sampling** so với **Head-based Sampling** trong Distributed Tracing là gì?',
       options: [
-        'Không cần cài đặt OpenTelemetry Collector',
-        'Đợi request hoàn tất mới quyết định lưu hay bỏ — nhờ đó giữ được **100% các trace bị lỗi 5xx hoặc chậm vượt ngưỡng p99**, trong khi chỉ lưu 1–5% trace bình thường để tiết kiệm 90%+ chi phí',
-        'Giúp giảm thời gian phản hồi của Database xuống một nửa',
-        'Tự động che giấu mật khẩu trong log mà không cần viết code',
+        'Lọc và loại bỏ ngẫu nhiên các request ngay tại API Gateway để không cần triển khai tầng OpenTelemetry Collector',
+        'Chờ request xong mới quyết định lưu — giữ 100% trace lỗi/chậm và chỉ lấy mẫu 1–5% trace bình thường',
+        'Tự động nén kích thước từng Span và giảm độ trễ phản hồi của Database bằng cách bỏ qua bước ghi log SQL',
+        'Tự động che giấu mật khẩu, JWT và dữ liệu nhạy cảm ngay tại trình duyệt trước khi gói tin truyền tới máy chủ',
       ],
       correctIndex: 1,
       explanation:

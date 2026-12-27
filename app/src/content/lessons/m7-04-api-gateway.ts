@@ -10,6 +10,7 @@ export const m7_04_api_gateway: Lesson = {
     'Một cửa vào duy nhất cho cả hệ thống Microservices: định tuyến thông minh, xác thực JWT tập trung, Rate Limit, Logging và mẫu BFF (Backend for Frontend) tách riêng cho Web và Mobile.',
   minutes: 22,
   level: 'intermediate',
+  simulator: 'rate-limiter',
   practicalGoal: {
     goal: 'Tự tay thiết kế kiến trúc cổng vào API Gateway mỏng nhẹ cho hệ thống nhiều dịch vụ và xây lớp BFF tách biệt cho Web/Mobile giúp giảm độ trễ 4G, tránh lặp code bảo mật và chịu lỗi mượt mà khi dịch vụ phụ gặp sự cố.',
     applications: [
@@ -255,7 +256,8 @@ export const m7_04_api_gateway: Lesson = {
         heading: '2. Cross-Cutting Concerns: Vì sao phải gom Auth, Rate Limit & Tracing ra cổng biên?',
         paragraphs: [
           'Trong một hệ thống có 20 Microservices do 5 đội kỹ sư viết bằng 3 ngôn ngữ khác nhau (Go, Java, Node.js), các tác vụ cắt ngang (**Cross-Cutting Concerns**) như xác thực token, giới hạn tốc độ chống spam, ghi nhật ký truy cập và thu thập chỉ số Prometheus nếu để mỗi đội tự viết sẽ gây ra 3 thảm họa: **nhân bản code** (sửa 1 lỗi bảo mật phải deploy lại 20 dịch vụ), **lệch hành vi** (dịch vụ này trả `401`, dịch vụ kia lại trả `403` hoặc quên kiểm tra `exp`), và **tốn tài nguyên vô ích** (request rác từ bot đi sâu vào tận tầng ứng dụng mới bị chặn).',
-          'Khi gom toàn bộ lên API Gateway, ta áp dụng cơ chế xác thực **bất đối xứng (RS256 hoặc ES256)**: Auth Service giữ Private Key để ký JWT khi user đăng nhập và công khai Public Key tại endpoint `/.well-known/jwks.json`. API Gateway tải Public Key này về cache trong RAM — từ đó xác minh chữ ký hàng trăm nghìn request mỗi giây mà không tạo nút cổ chai lên Auth Service! Quan trọng nhất, Gateway luôn thực hiện quy tắc **Strip & Overwrite**: xóa sạch mọi header nhạy cảm (`X-User-Id`, `X-User-Role`) do client cố tình gửi từ Internet trước khi tự ghi giá trị thật vừa giải mã được.',
+          'Khi gom toàn bộ lên API Gateway, ta áp dụng cơ chế xác thực **bất đối xứng (RS256 hoặc ES256)**: Auth Service giữ Private Key để ký JWT khi user đăng nhập và công khai Public Key tại endpoint `/.well-known/jwks.json`.',
+          'API Gateway tải Public Key này về cache trong RAM — từ đó xác minh chữ ký hàng trăm nghìn request mỗi giây mà không tạo nút cổ chai lên Auth Service! Quan trọng nhất, Gateway luôn thực hiện quy tắc **Strip & Overwrite**: xóa sạch mọi header nhạy cảm (`X-User-Id`, `X-User-Role`) do client cố tình gửi từ Internet trước khi tự ghi giá trị thật vừa giải mã được.',
         ],
         bullets: [
           '**Routing & Versioning**: Chuyển `/v1/orders` sang cụm cũ và `/v2/orders` sang cụm mới mượt mà, hỗ trợ Canary Release (đẩy 5% traffic sang bản mới để kiểm thử).',
@@ -357,7 +359,8 @@ services:
         heading: '5. Phòng chống bẫy "God Gateway" & Cân nhắc REST BFF vs GraphQL BFF',
         paragraphs: [
           'Ranh giới sống còn khi vận hành API Gateway là nguyên tắc **"Smart Endpoints, Dumb Pipes"** (Cổng biên đơn giản, dịch vụ bên trong thông minh). Nếu bạn cho phép nhiều nhóm sản phẩm nhét logic tính giá khuyến mãi, ghép đơn hàng, truy vấn trực tiếp Database vào trong plugin của API Gateway, bạn sẽ vô tình tạo ra một **God Gateway**: khó viết unit test, khó quản lý phiên bản, và trở thành điểm chết đơn lẻ (**Single Point of Failure**) nguy hiểm nhất hệ thống.',
-          'Nhiều kỹ sư cũng hỏi: *"Có nên dùng GraphQL thay thế hoàn toàn các dịch vụ REST BFF không?"* Câu trả lời thực tế là tùy bài toán. **GraphQL** tỏa sáng khi bạn có giao diện rất phức tạp, trường dữ liệu thay đổi liên tục và cần ghép đồ thị nhiều tầng; nhưng nó đòi hỏi chi phí bảo vệ chống truy vấn lồng quá sâu (Query Depth/Complexity Limit), giải quyết lỗi N+1 bằng DataLoader và khó tận dụng HTTP Caching ở tầng CDN hơn REST GET truyền thống. Do đó nhiều hệ thống lớn kết hợp cả hai: **REST BFF** cho các màn hình cốt lõi nhiều lượt đọc cần cache mạnh (Trang chủ, Chi tiết sản phẩm), và **GraphQL** cho các màn hình quản trị/tìm kiếm linh hoạt.',
+          'Nhiều kỹ sư cũng hỏi: *"Có nên dùng GraphQL thay thế hoàn toàn các dịch vụ REST BFF không?"* Câu trả lời thực tế là tùy bài toán. **GraphQL** tỏa sáng khi bạn có giao diện rất phức tạp, trường dữ liệu thay đổi liên tục và cần ghép đồ thị nhiều tầng; nhưng nó đòi hỏi chi phí bảo vệ chống truy vấn lồng quá sâu (Query Depth/Complexity Limit), giải quyết lỗi N+1 bằng DataLoader và khó tận dụng HTTP Caching ở tầng CDN hơn REST GET truyền thống.',
+          'Do đó nhiều hệ thống lớn kết hợp cả hai: **REST BFF** cho các màn hình cốt lõi nhiều lượt đọc cần cache mạnh (Trang chủ, Chi tiết sản phẩm), và **GraphQL** cho các màn hình quản trị/tìm kiếm linh hoạt.',
         ],
       },
     ],
@@ -522,12 +525,12 @@ services:
       kind: 'single',
       prompt: 'Nhóm chức năng nào sau đây là vai trò cốt lõi nhất của một **API Gateway**?',
       options: [
-        'Lưu trữ dữ liệu quan hệ thay cho PostgreSQL',
-        'Định tuyến API, xác thực tập trung (JWT/API Key), Rate Limiting, Logging và ẩn cấu trúc Microservices nội bộ',
-        'Vẽ giao diện React trên trình duyệt',
-        'Thay thế hoàn toàn Firewall hệ điều hành',
+        'Thay thế lớp truy vấn cơ sở dữ liệu bằng cách tự thực hiện lệnh JOIN giữa nhiều bảng của các Microservices khác nhau',
+        'Tự động biên dịch mã nguồn của từng Microservice thành một tệp thực thi duy nhất trước khi đẩy ra Internet',
+        'Định tuyến API, xác thực tập trung, Rate Limiting, Logging và ẩn kiến trúc Microservices bên trong',
+        'Đóng vai trò Message Broker lưu trữ bền bỉ các sự kiện bất đồng bộ thay thế hoàn toàn Kafka và RabbitMQ',
       ],
-      correctIndex: 1,
+      correctIndex: 2,
       explanation:
         'API Gateway gom các chức năng cắt ngang (Cross-Cutting Concerns) ở một điểm vào duy nhất để các Microservices phía sau tập trung 100% vào nghiệp vụ cốt lõi.',
     },
@@ -536,12 +539,12 @@ services:
       kind: 'single',
       prompt: 'Mẫu kiến trúc **BFF (Backend for Frontend)** ra đời để giải quyết vấn đề nào?',
       options: [
-        'Giúp lập trình viên Frontend không cần hiểu giao thức HTTP',
-        'Tối ưu hóa dữ liệu và gom nhiều lời gọi Microservice thành 1 API phù hợp riêng cho từng nền tảng (Web vs Mobile)',
-        'Mã hóa toàn bộ ổ cứng cơ sở dữ liệu',
-        'Thay thế DNS Server trên Internet',
+        'Gom nhiều lời gọi Microservice và định dạng dữ liệu riêng tối ưu cho từng loại client như Web và Mobile',
+        'Loại bỏ hoàn toàn lớp API Gateway ở biên để từng ứng dụng Mobile và Web tự quản lý chứng chỉ TLS và Rate Limit riêng',
+        'Nhân bản toàn bộ cơ sở dữ liệu nghiệp vụ ra từng máy chủ riêng cho iOS, Android và Web để tránh tranh chấp khóa',
+        'Chuyển toàn bộ logic xử lý giao diện sang chạy phía server nhằm giảm dung lượng bộ nhớ trên trình duyệt',
       ],
-      correctIndex: 1,
+      correctIndex: 0,
       explanation:
         'Web Desktop và Mobile 4G có kích thước màn hình, băng thông và tốc độ thay đổi khác nhau; BFF tách lớp điều phối riêng để tránh Over-fetching và Under-fetching.',
     },
@@ -552,12 +555,12 @@ services:
         'Màn hình trang chủ App mua sắm gọi Mobile BFF. BFF gọi song song 4 dịch vụ: `Banner`, `FlashSale`, `UserWallet` và `WeatherWidget` bằng `Promise.all()`. Một hôm dịch vụ `WeatherWidget` (chỉ để hiện nhiệt độ góc màn hình) bị treo 10 giây khiến 100% người dùng mở App lên đều thấy màn hình trắng và lỗi Timeout!',
       prompt: 'Cách sửa kiến trúc nào trong BFF giải quyết triệt để sự cố này?',
       options: [
-        'Tăng timeout của API Gateway lên 60 giây để chờ bằng được `WeatherWidget`',
-        'Đặt timeout ngắn (VD: 150 ms) cho `WeatherWidget` và dùng `Promise.allSettled()` kèm fallback trả rỗng nếu lỗi (Graceful Degradation)',
-        'Chuyển sang gọi tuần tự từng dịch vụ một để dễ gỡ lỗi',
-        'Xóa luôn API Gateway để Mobile tự gọi trực tiếp 4 dịch vụ qua 4G',
+        'Tăng timeout tại API Gateway và Mobile BFF lên 30 giây để đảm bảo mọi dịch vụ vệ tinh kịp phản hồi đầy đủ',
+        'Chuyển 4 lời gọi trong BFF sang chạy tuần tự bằng `for...of` kèm `try/catch` riêng cho từng dịch vụ nhỏ',
+        'Bỏ Mobile BFF để ứng dụng điện thoại tự gọi trực tiếp 4 Microservices song song qua mạng di động 4G',
+        'Đặt timeout ngắn cho `WeatherWidget` và dùng `Promise.allSettled()` kèm giá trị fallback khi lỗi',
       ],
-      correctIndex: 1,
+      correctIndex: 3,
       explanation:
         'Dịch vụ không thiết yếu tuyệt đối không được phép kéo sập luồng chính. Đặt timeout ngắn kết hợp `Promise.allSettled()` giúp trang chủ hiển thị tức thì dù thiếu ô thời tiết.',
     },
@@ -566,10 +569,10 @@ services:
       kind: 'single',
       prompt: 'Tại sao các kiến trúc sư hệ thống cảnh báo tránh biến API Gateway thành **"God Gateway"**?',
       options: [
-        'Vì API Gateway không hỗ trợ định dạng JSON',
-        'Vì nhét quá nhiều logic nghiệp vụ phức tạp vào Gateway sẽ biến nó thành nút thắt cổ chai, khó test và một lỗi nhỏ có thể làm sập toàn bộ hệ thống',
-        'Vì API Gateway chỉ chạy được trên đúng 1 nhân CPU',
-        'Vì chuẩn HTTP cấm Gateway đọc hoặc sửa Header',
+        'Các API Gateway như Kong hay Envoy chỉ hỗ trợ cấu hình tĩnh YAML và hoàn toàn không cho phép viết plugin xử lý yêu cầu',
+        'Nhét nhiều nghiệp vụ vào Gateway biến nó thành điểm nghẽn khó test và một lỗi nhỏ có thể làm sập cả hệ thống',
+        'Thêm logic xử lý JSON ở Gateway làm vô hiệu hóa giao thức HTTP/2 và buộc trình duyệt phải hạ cấp về HTTP/1.1 cũ',
+        'API Gateway chạy đơn luồng nên chỉ xử lý được đúng một yêu cầu tại một thời điểm nếu có mã nghiệp vụ bên trong',
       ],
       correctIndex: 1,
       explanation:
@@ -580,12 +583,12 @@ services:
       kind: 'single',
       prompt: 'Trong hệ thống có API Gateway đứng trước Microservices, việc Gateway gắn header `X-Request-Id` (Correlation ID) duy nhất cho mỗi request có tác dụng gì?',
       options: [
-        'Tăng tốc độ truyền tín hiệu trên cáp quang biển',
-        'Truy vết (Distributed Tracing) trọn vẹn 1 yêu cầu của người dùng xuyên qua log của hàng chục Microservices khác nhau khi điều tra lỗi',
-        'Thay thế hoàn toàn chữ ký JWT xác thực người dùng',
-        'Tự động nén dung lượng ảnh JPEG xuống 50%',
+        'Đóng vai trò mã khóa phiên thay thế chữ ký JWT giúp các Microservices bên trong không cần xác thực người dùng',
+        'Tự động gộp nhiều yêu cầu HTTP nhỏ của cùng một khách hàng vào chung một kết nối TCP để giảm độ trễ mạng',
+        'Truy vết xuyên suốt một yêu cầu của người dùng qua log của nhiều Microservices khi điều tra lỗi',
+        'Đánh dấu các yêu cầu được phép bỏ qua giới hạn Rate Limit nội bộ khi lưu lượng tăng đột biến',
       ],
-      correctIndex: 1,
+      correctIndex: 2,
       explanation:
         'Khi một request đi qua Gateway → BFF → Order → Payment → Inventory, `X-Request-Id` giúp kỹ sư SRE gom toàn bộ dòng log của đúng 1 phiên giao dịch đó chỉ trong 1 giây.',
     },
@@ -596,12 +599,12 @@ services:
         'Sau khi chuyển sang kiến trúc API Gateway, nhóm Backend quy ước các Microservice phía sau chỉ cần đọc header `X-User-Id` mà không tự kiểm tra lại JWT. Một buổi sáng, đội Bảo mật phát hiện hacker vẫn có thể truy cập hồ sơ của Admin (`id = 1`) chỉ bằng cách gửi thêm header `X-User-Id: 1` vào một endpoint mới mở chưa bật plugin xóa header!',
       prompt: 'Hai lớp phòng thủ cốt lõi nào phải triển khai ngay để bịt triệt để lỗ hổng giả mạo danh tính này?',
       options: [
-        'Đổi tên header từ `X-User-Id` sang `X-Secret-Uid` rồi giữ nguyên cấu hình cũ',
-        'Bắt buộc Strip & Overwrite mọi header nội bộ ở cấu hình toàn cục (Global Plugin) của Gateway, đồng thời khóa Firewall nội bộ (chỉ cho Gateway gọi vào) hoặc dùng Internal JWT có chữ ký',
-        'Gửi mật khẩu thô của người dùng trong URL Query String',
-        'Chuyển toàn bộ API từ HTTPS về HTTP để dễ đọc gói tin',
+        'Bật Global Strip & Overwrite header nội bộ tại Gateway, khóa mạng VPC chỉ cho Gateway gọi hoặc dùng Internal JWT',
+        'Đổi tên header nội bộ từ `X-User-Id` sang chuỗi ngẫu nhiên khó đoán như `X-Internal-Uid-9f2a` và ẩn tài liệu API công khai',
+        'Mã hóa Base64 giá trị `X-User-Id` tại API Gateway rồi giải mã ở từng Microservice để ngăn người dùng đọc được ID thật',
+        'Cấu hình CORS trên API Gateway chỉ chấp nhận tên miền chính thức để trình duyệt không gửi kèm header `X-User-Id`',
       ],
-      correctIndex: 1,
+      correctIndex: 0,
       explanation:
         'Đổi tên header chỉ là che giấu tạm thời (Security by Obscurity). Giải pháp gốc rễ là xóa sạch mọi header nội bộ ở cấp Global trên Gateway, khóa chặt mạng nội bộ theo nguyên tắc Zero-Trust và dùng chữ ký nội bộ/mTLS cho dịch vụ nhạy cảm.',
     },
