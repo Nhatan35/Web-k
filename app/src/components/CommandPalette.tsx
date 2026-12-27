@@ -17,7 +17,7 @@ interface CommandPaletteProps {
   onClose: () => void;
   onSelectLesson: (slug: string) => void;
   onOpenGlossary: (term: string) => void;
-  onOpenRoute: (route: 'practice' | 'blueprints' | 'terminal' | 'cheatsheet' | 'glossary') => void;
+  onOpenRoute: (route: 'overview' | 'practice' | 'blueprints' | 'terminal' | 'cheatsheet' | 'glossary') => void;
 }
 
 export function CommandPalette({
@@ -41,6 +41,14 @@ export function CommandPalette({
 
   const entries = useMemo<SearchEntry[]>(() => {
     const list: SearchEntry[] = [
+      {
+        id: 'page-overview',
+        kind: 'page',
+        title: 'Lộ trình 12 Module · 69 Bài học (Trang tổng quan)',
+        subtitle: 'Xem tiến độ cá nhân, chọn nhánh học (Số 0 / Backend / Architect) và học tiếp',
+        badge: 'TRANG',
+        action: () => onOpenRoute('overview'),
+      },
       {
         id: 'page-terminal',
         kind: 'page',

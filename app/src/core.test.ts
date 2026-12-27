@@ -104,10 +104,12 @@ describe('CIDR calculator & Practice drills', () => {
     expect(calculateCidr(30)).toMatchObject({ mask: '255.255.255.252', usableHosts: 2 });
   });
 
-  it('generates valid math drills across CIDR, RTT, and MTU kinds', () => {
+  it('generates valid math drills across CIDR, RTT, MTU, CDN origin QPS, and bandwidth kinds', () => {
     expect(generateMathDrill(0).answer).toBe(254);
     expect(generateMathDrill(1).answer).toBe(60);
     expect(generateMathDrill(2).answer).toBe(Math.ceil((15 * 1024) / 1460));
+    expect(generateMathDrill(3).answer).toBe(50);
+    expect(generateMathDrill(4).answer).toBe(20);
   });
 
   it('clears fixed wrong questions during spaced repetition review', () => {

@@ -285,6 +285,22 @@ Pha 6: Content Download (Xanh lam) |█████| 64 ms  ← Tải dữ liệ
           '**`Load` (vạch dọc đỏ):** Thời điểm toàn bộ tài nguyên ban đầu (gồm cả ảnh lớn, CSS, font) đã tải xong 100%.',
         ],
       },
+      {
+        heading: '5. Tuyệt chiêu lọc siêu tốc trong ô Filter (Tìm đúng 1 request giữa 300 dòng trong 2 giây)',
+        paragraphs: [
+          'Khi mở một trang lớn như Shopee hay Facebook, tab Network nhảy ra 200–300 dòng hỗn độn. Thay vì cuộn mắt tìm từng dòng, kỹ sư chuyên nghiệp gõ thẳng cú pháp lọc đặc biệt vào ô **Filter** góc trên bên trái:',
+        ],
+        table: {
+          headers: ['Cú pháp gõ vào ô Filter', 'Ý nghĩa lọc', 'Khi nào cực kỳ hữu ích?'],
+          rows: [
+            ['`status-code:500` hoặc `status-code:401`', 'Chỉ hiện các request trả về đúng mã lỗi đó', 'Lọc tức thì các API chết hoặc hết hạn đăng nhập giữa hàng trăm dòng 200 OK.'],
+            ['`larger-than:200k` (hoặc `1M`)', 'Chỉ hiện các file truyền qua mạng nặng hơn 200 KB', 'Bắt ngay ảnh chưa nén hoặc file JS phình to làm web 4G tải chậm.'],
+            ['`domain:api.shopee.vn`', 'Chỉ hiện request gửi tới đúng tên miền API', 'Ẩn hết quảng cáo, Google Analytics và ảnh CDN để tập trung debug Backend.'],
+            ['`-method:OPTIONS`', 'Dấu `-` đứng đầu nghĩa là **LOẠI TRỪ** (ẩn hết Preflight)', 'Làm sạch bảng Network khi làm việc với API cross-origin có nhiều OPTIONS.'],
+            ['`has-response-header:set-cookie`', 'Chỉ hiện những API có gắn Cookie mới từ Server', 'Truy vết chính xác bước nào cấp Session Cookie khi đăng nhập / đăng xuất.'],
+          ],
+        },
+      },
     ],
     edgeCases: [
       {

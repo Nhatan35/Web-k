@@ -229,6 +229,102 @@ const SPOT_SCENARIOS: SpotScenario[] = [
       'Chính xác! Trong mạng không tin cậy, Retry là tất yếu — **Payment API** bắt buộc phải đọc `Idempotency-Key` và lưu khóa trong giao dịch ACID để mọi lần Retry cùng đơn chỉ trừ tiền đúng 1 lần!',
     lessonSlug: 'm9-02-retry-idempotency',
   },
+  {
+    id: 'spot-9',
+    title: 'AI Chat dùng SSE chạy mượt ở localhost nhưng lên Production lại đứng im 25 giây rồi phun ra 1 cục chữ!',
+    symptom:
+      'Backend Node.js đã gửi từng token `data: ...\\n\\n` mỗi 50 ms và gọi flush đúng chuẩn, nhưng người dùng qua tên miền chính thức lại không thấy chữ gõ từng từ mà chờ tới khi xong hết mới hiện 1 cục. Ai đang gom đệm (buffer) luồng SSE?',
+    telemetry: {
+      'localhost:3000': 'Gõ từng chữ mượt ✓',
+      'Qua Nginx Prod': 'Treo 25s → phun 1 cục 🔴',
+      'X-Accel-Buffering': 'Chưa cấu hình',
+    },
+    nodes: [
+      { id: 'fe', kind: 'browser', label: 'Trình duyệt', sublabel: 'EventSource / SSE', x: 145, y: 205 },
+      { id: 'ngx', kind: 'lb', label: 'Nginx Reverse Proxy', sublabel: 'proxy_buffering ON!', x: 485, y: 205 },
+      { id: 'ai', kind: 'server', label: 'AI SSE Backend', sublabel: 'Flush mỗi 50ms ✓', x: 825, y: 205 },
+    ],
+    edges: [
+      ['fe', 'ngx'],
+      ['ngx', 'ai'],
+    ],
+    faultyNodeId: 'ngx',
+    explanation:
+      'Quá chuẩn! Mặc định **Nginx Reverse Proxy** bật `proxy_buffering on` để gom đủ 4–8 KB mới xả ra mạng — điều này giết chết hiệu ứng streaming của SSE! Phải cấu hình `proxy_buffering off;` hoặc trả header `X-Accel-Buffering: no`.',
+    lessonSlug: 'm5-02-sse',
+  },
+  {
+    id: 'spot-10',
+    title: 'Hacker đánh cắp được Refresh Token cũ, người dùng thật vẫn đang dùng mà hệ thống KHÔNG phát hiện!',
+    symptom:
+      'Hệ thống xoay vòng Refresh Token (T1 → T2), nhưng khi kẻ tấn công gửi lại T1 đã qua sử dụng, máy chủ chỉ trả `401` nhẹ nhàng cho kẻ tấn công mà giữ nguyên phiên T2 sống bình thường. Khối nào đang thiếu cơ chế Reuse Detection?',
+    telemetry: {
+      'Token T1 (đã dùng)': 'Bị gửi lại lần 2 🔴',
+      'Phản ứng Server': 'Chỉ trả 401, không khóa family',
+      'Tài khoản nạn nhân': 'Vẫn bị hacker rình rập',
+    },
+    nodes: [
+      { id: 'atk', kind: 'attacker', label: 'Kẻ tấn công', sublabel: 'Gửi lại T1 đã dùng', x: 140, y: 205 },
+      { id: 'auth', kind: 'server', label: 'Auth Service', sublabel: 'Thiếu Reuse Detection!', x: 485, y: 205 },
+      { id: 'db', kind: 'db', label: 'Token Family DB', sublabel: 'Vẫn giữ T2 active', x: 825, y: 205 },
+    ],
+    edges: [
+      ['atk', 'auth'],
+      ['auth', 'db'],
+    ],
+    faultyNodeId: 'auth',
+    explanation:
+      'Chính xác! Khi **Auth Service** thấy một Refresh Token đã dùng (`used_at IS NOT NULL`) bị gửi lại lần nữa (ngoài cửa sổ ân hạn 5s), đó là báo động đỏ lộ token — phải lập tức thu hồi **toàn bộ Token Family** để đá văng kẻ tấn công!',
+    lessonSlug: 'm6-02-jwt',
+  },
+  {
+    id: 'spot-11',
+    title: 'Đơn hàng đã trừ tiền trong PostgreSQL nhưng kho KHÔNG BAO GIỜ nhận được tin nhắn giao hàng!',
+    symptom:
+      'Code viết 2 bước rời nhau: (1) `COMMIT` bảng `orders` thành công trong DB, (2) dòng tiếp theo gọi `rabbitmq.publish("order.paid")` thì server bất ngờ mất điện/OOM. Nút nào đang mắc lỗi Dual-Write không nguyên tử?',
+    telemetry: {
+      'PostgreSQL orders': 'PAID ✓',
+      'RabbitMQ Queue': '0 message 🔴',
+      'Mẫu thiết kế': 'Chưa dùng Outbox',
+    },
+    nodes: [
+      { id: 'app', kind: 'server', label: 'Order Service', sublabel: 'Dual-Write rời rạc!', x: 175, y: 205 },
+      { id: 'db', kind: 'db', label: 'PostgreSQL', sublabel: 'COMMIT xong ✓', x: 500, y: 115 },
+      { id: 'mq', kind: 'queue', label: 'RabbitMQ', sublabel: 'Không nhận được tin!', x: 810, y: 285 },
+    ],
+    edges: [
+      ['app', 'db'],
+      ['app', 'mq'],
+    ],
+    faultyNodeId: 'app',
+    explanation:
+      'Quá chuẩn! Ghi rời vào DB rồi mới bắn sang Queue là lỗi kinh điển **Dual-Write Problem**. **Order Service** phải dùng **Transactional Outbox Pattern**: ghi đơn hàng + dòng sự kiện vào bảng `outbox` trong CÙNG 1 transaction SQL, rồi Relay/Debezium đẩy chắc chắn sang Queue!',
+    lessonSlug: 'm8-03-pubsub',
+  },
+  {
+    id: 'spot-12',
+    title: 'Video bài giảng MP4 phát bình thường trên Chrome Windows nhưng màn hình đen kịt trên Safari iPhone!',
+    symptom:
+      'Safari iOS gửi gói thăm dò `Range: bytes=0-1` trước khi phát video, nhưng server lại phớt lờ header `Range` và trả `HTTP/1.1 200 OK` cùng cả file 180 MB. Khối nào đang thiếu hỗ trợ `206 Partial Content`?',
+    telemetry: {
+      'Safari gửi': 'Range: bytes=0-1',
+      'Server trả': '200 OK (180 MB) 🔴',
+      'Safari iOS': 'Từ chối phát (Màn hình đen)',
+    },
+    nodes: [
+      { id: 'ios', kind: 'phone', label: 'Safari iPhone', sublabel: 'Range: bytes=0-1', x: 145, y: 205 },
+      { id: 'cdn', kind: 'cdn', label: 'CDN Edge', sublabel: 'Chuyển tiếp Origin', x: 485, y: 205 },
+      { id: 'srv', kind: 'server', label: 'Media Origin', sublabel: 'Chỉ trả 200 OK!', x: 825, y: 205 },
+    ],
+    edges: [
+      ['ios', 'cdn'],
+      ['cdn', 'srv'],
+    ],
+    faultyNodeId: 'srv',
+    explanation:
+      'Chuẩn xác! Safari trên iOS/macOS bắt buộc máy chủ phát media phải hỗ trợ **HTTP Range Requests (`Accept-Ranges: bytes` + `206 Partial Content`)**. Cần nâng cấp **Media Origin** (hoặc đẩy video lên S3/R2 + CDN / HLS `.m3u8`).',
+    lessonSlug: 'm2-09-range-requests',
+  },
 ];
 
 export interface MathDrill {
@@ -240,10 +336,10 @@ export interface MathDrill {
 }
 
 export function generateMathDrill(seed: number): MathDrill {
-  const kind = seed % 3;
+  const kind = seed % 5;
   if (kind === 0) {
     const prefixes = [24, 25, 26, 27, 28, 30];
-    const p = prefixes[Math.floor(seed / 3) % prefixes.length];
+    const p = prefixes[Math.floor(seed / 5) % prefixes.length];
     const usable = 2 ** (32 - p) - 2;
     return {
       prompt: `Một mạng con có ký hiệu CIDR \`10.0.1.0/${p}\`. Mạng này cấp được tối đa bao nhiêu địa chỉ IP cho thiết bị (host)?`,
@@ -255,7 +351,7 @@ export function generateMathDrill(seed: number): MathDrill {
   }
   if (kind === 1) {
     const rtts = [20, 30, 40, 50, 80, 120];
-    const rtt = rtts[Math.floor(seed / 3) % rtts.length];
+    const rtt = rtts[Math.floor(seed / 5) % rtts.length];
     const total = rtt * 3;
     return {
       prompt: `Giả sử DNS đã có sẵn trong Cache (~0 ms) và \`RTT\` tới server là **${rtt} ms**. Cần tối thiểu bao nhiêu ms để hoàn tất bắt tay \`TCP\` (1 RTT) + \`TLS\` 1.3 (1 RTT) + 1 vòng \`HTTP\` (1 RTT) khi bỏ qua thời gian xử lý backend?`,
@@ -265,15 +361,49 @@ export function generateMathDrill(seed: number): MathDrill {
       explanation: `1 RTT TCP (${rtt} ms) + 1 RTT TLS 1.3 (${rtt} ms) + 1 RTT HTTP (${rtt} ms) = ${total} ms.`,
     };
   }
-  const sizesKb = [15, 30, 60, 100];
-  const kb = sizesKb[Math.floor(seed / 3) % sizesKb.length];
-  const packets = Math.ceil((kb * 1024) / 1460);
+  if (kind === 2) {
+    const sizesKb = [15, 30, 60, 100];
+    const kb = sizesKb[Math.floor(seed / 5) % sizesKb.length];
+    const packets = Math.ceil((kb * 1024) / 1460);
+    return {
+      prompt: `Một phản hồi JSON nặng **${kb} KB** (${kb * 1024} bytes). Với kích thước payload tối đa mỗi gói TCP (MSS) là **1.460 bytes**, cần ít nhất bao nhiêu gói tin \`Packet\` để truyền hết dữ liệu này?`,
+      hint: `Làm tròn lên: ceil(${kb * 1024} / 1460)`,
+      answer: packets,
+      unit: 'gói',
+      explanation: `${kb * 1024} / 1460 = ${((kb * 1024) / 1460).toFixed(2)} → làm tròn lên thành ${packets} gói TCP.`,
+    };
+  }
+  if (kind === 3) {
+    const cases = [
+      { qps: 1000, hit: 95 },
+      { qps: 5000, hit: 90 },
+      { qps: 20000, hit: 98 },
+      { qps: 10000, hit: 92 },
+    ];
+    const c = cases[Math.floor(seed / 5) % cases.length];
+    const originQps = Math.round((c.qps * (100 - c.hit)) / 100);
+    return {
+      prompt: `Một trang TMĐT hứng **${c.qps.toLocaleString('vi-VN')} req/s** và đạt tỷ lệ \`CDN\` Cache Hit Ratio là **${c.hit}%**. Còn lại bao nhiêu **req/s** thực sự lọt về máy chủ Origin?`,
+      hint: `Công thức: QPS × (100% - ${c.hit}%)`,
+      answer: originQps,
+      unit: 'req/s',
+      explanation: `Tỷ lệ Cache MISS là 100% - ${c.hit}% = ${100 - c.hit}%. Số request đi về Origin = ${c.qps} × ${100 - c.hit}% = ${originQps} req/s.`,
+    };
+  }
+  const bwCases = [
+    { qps: 500, kb: 40 },
+    { qps: 200, kb: 100 },
+    { qps: 1000, kb: 50 },
+    { qps: 400, kb: 25 },
+  ];
+  const b = bwCases[Math.floor(seed / 5) % bwCases.length];
+  const mbPerSec = (b.qps * b.kb) / 1000;
   return {
-    prompt: `Một phản hồi JSON nặng **${kb} KB** (${kb * 1024} bytes). Với kích thước payload tối đa mỗi gói TCP (MSS) là **1.460 bytes**, cần ít nhất bao nhiêu gói tin \`Packet\` để truyền hết dữ liệu này?`,
-    hint: `Làm tròn lên: ceil(${kb * 1024} / 1460)`,
-    answer: packets,
-    unit: 'gói',
-    explanation: `${kb * 1024} / 1460 = ${((kb * 1024) / 1460).toFixed(2)} → làm tròn lên thành ${packets} gói TCP.`,
+    prompt: `Một API phục vụ **${b.qps} req/s**, mỗi phản hồi JSON chưa nén nặng **${b.kb} KB** (tính theo hệ thập phân 1 MB = 1.000 KB). Băng thông chiều ra (Egress) của API này là bao nhiêu **MB/s**?`,
+    hint: `Công thức: (${b.qps} × ${b.kb}) / 1.000`,
+    answer: mbPerSec,
+    unit: 'MB/s',
+    explanation: `${b.qps} req/s × ${b.kb} KB = ${(b.qps * b.kb).toLocaleString('vi-VN')} KB/s = ${mbPerSec} MB/s (nếu bật Brotli giảm 75% chỉ còn ${(mbPerSec * 0.25).toFixed(1)} MB/s!).`,
   };
 }
 

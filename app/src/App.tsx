@@ -10,12 +10,16 @@ import {
   GraduationCap,
   HelpCircle,
   Layers,
+  Map as MapIcon,
   Menu,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pause,
   Play,
   RotateCcw,
   Search,
+  Sparkles,
   Sun,
   Terminal,
   Wrench,
@@ -55,9 +59,10 @@ import { TerminalPage } from './components/TerminalPage';
 import { BlueprintsPage } from './components/BlueprintsPage';
 import { RichText } from './components/RichText';
 import { PracticalGoalCard } from './components/PracticalGoalCard';
+import { OverviewPage } from './components/OverviewPage';
 
 type LessonTab = 'visual' | 'theory' | 'realworld' | 'lab' | 'quiz' | 'mentor';
-type TopRoute = 'learn' | 'practice' | 'blueprints' | 'terminal' | 'glossary' | 'cheatsheet';
+type TopRoute = 'overview' | 'learn' | 'practice' | 'blueprints' | 'terminal' | 'glossary' | 'cheatsheet';
 
 const TAB_ITEMS: { id: LessonTab; label: string; icon: typeof Layers }[] = [
   { id: 'visual', label: '① Hiểu bằng hình', icon: Layers },
@@ -76,6 +81,9 @@ const LEVEL_BADGE = {
 
 function parseHash(): { route: TopRoute; slug: string; step: number; glossaryQuery?: string } {
   const raw = window.location.hash.replace(/^#\/?/, '');
+  if (raw.startsWith('roadmap') || raw.startsWith('overview')) {
+    return { route: 'overview', slug: AVAILABLE_SLUGS[0], step: 0 };
+  }
   if (raw.startsWith('glossary')) {
     const q = raw.includes('?q=') ? decodeURIComponent(raw.split('?q=')[1] ?? '') : '';
     return { route: 'glossary', slug: AVAILABLE_SLUGS[0], step: 0, glossaryQuery: q };
@@ -108,8 +116,10 @@ export function App() {
   const [activeTab, setActiveTab] = useState<LessonTab>('visual');
   const [glossaryQuery, setGlossaryQuery] = useState<string>(initial.glossaryQuery ?? '');
   const [isPaused, setIsPaused] = useState(false);
+  const [autoAdvance, setAutoAdvance] = useState(false);
   const [replayKey, setReplayKey] = useState(0);
   const [speed, setSpeed] = useState<number>(1);
+  const [sidebarHidden, setSidebarHidden] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
 
@@ -150,7 +160,9 @@ export function App() {
 
   // Sync URL hash
   useEffect(() => {
-    if (route === 'glossary') {
+    if (route === 'overview') {
+      window.history.replaceState(null, '', '#/roadmap');
+    } else if (route === 'glossary') {
       const q = glossaryQuery ? `?q=${encodeURIComponent(glossaryQuery)}` : '';
       window.history.replaceState(null, '', `#/glossary${q}`);
     } else if (route === 'cheatsheet') {
@@ -207,12 +219,30 @@ export function App() {
   const handlePrevStep = useCallback(() => {
     setStepIndex((i) => Math.max(0, i - 1));
     setIsPaused(false);
+    setAutoAdvance(false);
   }, []);
 
   const handleNextStep = useCallback(() => {
     setStepIndex((i) => Math.min(totalSteps - 1, i + 1));
     setIsPaused(false);
   }, [totalSteps]);
+
+  // Auto-advance walkthrough timer when Auto-play steps is toggled on
+  useEffect(() => {
+    if (!autoAdvance || isPaused || route !== 'learn' || activeTab !== 'visual' || !lesson) {
+      return;
+    }
+    if (stepIndex >= lesson.steps.length - 1) {
+      setAutoAdvance(false);
+      return;
+    }
+    const pktCount = Math.max(1, lesson.steps[stepIndex]?.packets.length ?? 1);
+    const delayMs = Math.round(((pktCount * 1900 + 1800) / speed));
+    const timer = window.setTimeout(() => {
+      setStepIndex((i) => Math.min(lesson.steps.length - 1, i + 1));
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [autoAdvance, isPaused, route, activeTab, lesson, stepIndex, speed]);
 
   const handleReplay = useCallback(() => {
     setIsPaused(false);
@@ -275,9 +305,18 @@ export function App() {
           </button>
           <button
             type="button"
-            onClick={() => setRoute('learn')}
+            onClick={() => setSidebarHidden((v) => !v)}
+            className="hidden lg:inline-flex p-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-[var(--border-strong)] text-[var(--ink-secondary)] cursor-pointer shrink-0"
+            title={sidebarHidden ? 'Hiện thanh lộ trình bên trái' : 'Ẩn thanh bên (Chế độ tập trung)'}
+            aria-label="Ẩn hoặc hiện thanh bên"
+          >
+            {sidebarHidden ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => setRoute('overview')}
             className="flex items-center gap-2 text-left cursor-pointer shrink-0"
-            aria-label="Trang chủ Web Giao Tiếp"
+            aria-label="Trang chủ Lộ trình Web Giao Tiếp"
           >
             <span className="w-7 h-7 rounded-lg bg-[var(--accent-mint)] border-[1.5px] border-[var(--border-strong)] font-mono-ui text-xs font-bold inline-flex items-center justify-center shrink-0">
               W
@@ -288,11 +327,24 @@ export function App() {
           </button>
         </div>
 
-        <nav className="flex items-center gap-1 sm:gap-2 min-w-0 overflow-x-auto">
+        <nav className="flex items-center gap-1 sm:gap-1.5 min-w-0 overflow-x-auto">
+          <button
+            type="button"
+            onClick={() => setRoute('overview')}
+            aria-label="Lộ trình 12 Module"
+            className={`p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg text-xs font-mono-ui font-semibold border transition inline-flex items-center gap-1.5 cursor-pointer shrink-0 ${
+              route === 'overview'
+                ? 'bg-[var(--accent-blue)] border-[var(--border-strong)]'
+                : 'bg-transparent border-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-card)]'
+            }`}
+          >
+            <MapIcon className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Lộ trình</span>
+          </button>
           <button
             type="button"
             onClick={() => setRoute('learn')}
-            className={`px-2 sm:px-3 py-1.5 rounded-lg text-xs font-mono-ui font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-mono-ui font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
               route === 'learn'
                 ? 'bg-[var(--accent-mint)] border-[var(--border-strong)]'
                 : 'bg-transparent border-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-card)]'
@@ -410,18 +462,20 @@ export function App() {
 
       {/* Main Body */}
       <div className="flex-1 flex min-h-0 relative">
-        {/* Desktop Sidebar */}
-        <div className="hidden lg:block w-72 shrink-0 sticky top-14 h-[calc(100vh-3.5rem)]">
-          <Sidebar
-            modules={MODULES}
-            activeSlug={route === 'learn' ? activeSlug : undefined}
-            progress={progress}
-            onSelectLesson={handleSelectLesson}
-            onImportProgress={(next) => setProgress(next)}
-            totalAvailable={AVAILABLE_SLUGS.length}
-            completedCount={completedCount}
-          />
-        </div>
+        {/* Desktop Sidebar (collapsible via Zen Focus Mode button) */}
+        {!sidebarHidden && (
+          <div className="no-print hidden lg:block w-72 shrink-0 sticky top-14 h-[calc(100vh-3.5rem)]">
+            <Sidebar
+              modules={MODULES}
+              activeSlug={route === 'learn' ? activeSlug : undefined}
+              progress={progress}
+              onSelectLesson={handleSelectLesson}
+              onImportProgress={(next) => setProgress(next)}
+              totalAvailable={AVAILABLE_SLUGS.length}
+              completedCount={completedCount}
+            />
+          </div>
+        )}
 
         {/* Mobile Drawer Sidebar */}
         {mobileMenuOpen && (
@@ -446,7 +500,20 @@ export function App() {
 
         {/* Content Area */}
         <main className="flex-1 min-w-0">
-          {route === 'glossary' ? (
+          {route === 'overview' ? (
+            <OverviewPage
+              modules={MODULES}
+              progress={progress}
+              totalAvailable={AVAILABLE_SLUGS.length}
+              completedCount={completedCount}
+              onSelectLesson={handleSelectLesson}
+              onOpenRoute={(r) => {
+                if (r === 'glossary') setGlossaryQuery('');
+                setRoute(r);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
+          ) : route === 'glossary' ? (
             <GlossaryPage
               initialQuery={glossaryQuery}
               onOpenLesson={handleSelectLesson}
@@ -580,6 +647,22 @@ export function App() {
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
                           Phát lại
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsPaused(false);
+                            setAutoAdvance((v) => !v);
+                          }}
+                          className={`btn-framed px-2.5 py-1.5 text-xs inline-flex items-center gap-1 ${
+                            autoAdvance
+                              ? 'bg-[var(--accent-lavender)] text-[var(--ink-primary)]'
+                              : 'bg-[var(--bg-card)] text-[var(--ink-primary)]'
+                          }`}
+                          title="Tự động chuyển sang bước tiếp theo sau mỗi lượt gói tin"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          {autoAdvance ? 'Đang tự chạy' : 'Tự chạy'}
                         </button>
                         <button
                           type="button"

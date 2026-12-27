@@ -156,3 +156,22 @@ code.inline-token {
 ::-webkit-scrollbar-thumb:hover {
   background: var(--ink-muted);
 }
+
+/* Clean print layout for Cheatsheet PDF export */
+@media print {
+  header,
+  aside,
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+  .card-paper,
+  .card-framed {
+    box-shadow: none !important;
+    break-inside: avoid;
+    border-color: #cccccc !important;
+  }
+}
