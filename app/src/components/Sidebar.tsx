@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
@@ -7,7 +7,9 @@ import {
   Folder,
   Lock,
   Circle,
+  Search,
   Upload,
+  X,
 } from 'lucide-react';
 import type { ModuleMeta, ProgressState } from '../types';
 import { isLessonCompleted } from '../store/progress';
@@ -47,11 +49,48 @@ export function Sidebar({
   completedCount,
 }: SidebarProps) {
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const activeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const [filter, setFilter] = useState('');
   const [openModules, setOpenModules] = useState<Record<number, boolean>>({
     0: true,
     1: true,
     2: true,
   });
+
+  // Auto-expand the module containing the currently active lesson and scroll it into view
+  useEffect(() => {
+    if (!activeSlug) return;
+    const owner = modules.find((m) => m.lessons.some((l) => l.slug === activeSlug));
+    if (owner) {
+      setOpenModules((prev) => (prev[owner.id] ? prev : { ...prev, [owner.id]: true }));
+    }
+    const timer = setTimeout(() => {
+      activeBtnRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [activeSlug, modules]);
+
+  const normalize = (s: string) =>
+    s
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
+      .toLowerCase();
+
+  const filteredModules = useMemo(() => {
+    const q = normalize(filter.trim());
+    if (!q) return modules;
+    return modules
+      .map((m) => {
+        const modMatch = normalize(`${m.code} ${m.title}`).includes(q);
+        const matchedLessons = modMatch
+          ? m.lessons
+          : m.lessons.filter((l) => normalize(`${l.code} ${l.title} ${l.slug}`).includes(q));
+        return { ...m, lessons: matchedLessons };
+      })
+      .filter((m) => m.lessons.length > 0);
+  }, [modules, filter]);
 
   const handleExport = () => {
     const blob = new Blob([JSON.stringify(progress, null, 2)], { type: 'application/json' });
@@ -71,6 +110,10 @@ export function Sidebar({
       if (parsed && typeof parsed === 'object' && parsed.lessons) {
         onImportProgress({
           lessons: parsed.lessons,
+          completedTerminalTags: Array.isArray(parsed.completedTerminalTags)
+            ? parsed.completedTerminalTags
+            : [],
+          solvedSpotIds: Array.isArray(parsed.solvedSpotIds) ? parsed.solvedSpotIds : [],
           lastVisitedSlug: parsed.lastVisitedSlug,
           theme: parsed.theme === 'dark' ? 'dark' : 'light',
         });
@@ -94,8 +137,35 @@ export function Sidebar({
         <div className="px-2 pb-1 text-[11px] font-mono-ui uppercase tracking-wider text-[var(--ink-muted)]">
           Lộ trình 12 Module · 69 bài
         </div>
-        {modules.map((mod) => {
-          const isOpen = !!openModules[mod.id];
+        <div className="px-1 pb-1.5">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]" />
+            <input
+              type="text"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              placeholder="Lọc bài (DNS, CORS, JWT...)"
+              className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none focus:border-[var(--border-strong)]"
+            />
+            {filter && (
+              <button
+                type="button"
+                onClick={() => setFilter('')}
+                aria-label="Xóa bộ lọc"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--ink-muted)] hover:text-[var(--ink-primary)] cursor-pointer"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+        </div>
+        {filteredModules.length === 0 && (
+          <div className="px-3 py-6 text-center text-xs font-mono-ui text-[var(--ink-muted)]">
+            Không có bài nào khớp &quot;{filter}&quot;
+          </div>
+        )}
+        {filteredModules.map((mod) => {
+          const isOpen = filter.trim().length > 0 || !!openModules[mod.id];
           const availLessons = mod.lessons.filter((l) => l.available);
           const doneInMod = availLessons.filter((l) =>
             isLessonCompleted(progress.lessons[l.slug])
@@ -159,6 +229,7 @@ export function Sidebar({
                     return (
                       <button
                         key={lesson.slug}
+                        ref={isActive ? activeBtnRef : undefined}
                         type="button"
                         onClick={() => onSelectLesson(lesson.slug)}
                         className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left text-xs transition cursor-pointer ${

@@ -18,6 +18,7 @@ interface QuizEngineProps {
   onSubmitScore: (score: number, total: number, wrongIds: string[]) => void;
   onSaveFeynman: (note: string) => void;
   onNextLesson?: () => void;
+  onGoToVisual?: () => void;
   onNavigateGlossary: (term: string) => void;
 }
 
@@ -44,6 +45,7 @@ export function QuizEngine({
   onSubmitScore,
   onSaveFeynman,
   onNextLesson,
+  onGoToVisual,
   onNavigateGlossary,
 }: QuizEngineProps) {
   const [answers, setAnswers] = useState<Record<string, number>>({});
@@ -62,6 +64,17 @@ export function QuizEngine({
 
   const handleReset = () => {
     setAnswers({});
+    setSubmitted(false);
+  };
+
+  const handleRetryWrongOnly = () => {
+    if (!result) return;
+    const wrongSet = new Set(result.wrongIds);
+    const kept: Record<string, number> = {};
+    for (const [k, v] of Object.entries(answers)) {
+      if (!wrongSet.has(k)) kept[k] = v;
+    }
+    setAnswers(kept);
     setSubmitted(false);
   };
 
@@ -199,17 +212,41 @@ export function QuizEngine({
               <strong className={result?.passed ? 'text-[var(--text-success)]' : 'text-[var(--text-danger)]'}>
                 {result?.score} / {result?.total} ({Math.round(((result?.score ?? 0) / (result?.total ?? 1)) * 100)}%)
               </strong>{' '}
-              — {result?.passed ? 'Đạt! Bài học đã được đánh dấu hoàn thành.' : 'Chưa đạt 70%, thử làm lại nhé.'}
+              —{' '}
+              {result?.passed
+                ? lessonProgress?.diagramCompleted
+                  ? 'Đạt! Bài học đã được đánh dấu hoàn thành.'
+                  : 'Đạt điểm Quiz! Xem hết các bước Sơ đồ ở Tab ① để đánh dấu hoàn thành bài.'
+                : 'Chưa đạt 70%, thử làm lại nhé.'}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {result && result.wrongIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleRetryWrongOnly}
+                  className="btn-framed px-3 py-2 text-xs bg-[var(--accent-peach-soft)] text-[var(--ink-primary)] inline-flex items-center gap-1.5"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Làm lại {result.wrongIds.length} câu sai
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleReset}
                 className="btn-framed px-3 py-2 text-xs bg-[var(--bg-surface)] text-[var(--ink-primary)] inline-flex items-center gap-1.5"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                Làm lại
+                Làm lại hết
               </button>
+              {result?.passed && !lessonProgress?.diagramCompleted && onGoToVisual && (
+                <button
+                  type="button"
+                  onClick={onGoToVisual}
+                  className="btn-framed px-3.5 py-2 text-xs bg-[var(--accent-blue)] text-[var(--ink-primary)]"
+                >
+                  Xem hết Sơ đồ Tab ① →
+                </button>
+              )}
               {result?.passed && onNextLesson && (
                 <button
                   type="button"

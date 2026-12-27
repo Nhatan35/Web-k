@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Award, CheckCircle2, Compass, Layers, Rocket, Server } from 'lucide-react';
+import { Award, CheckCircle2, Compass, Layers, Pause, Play, Rocket, RotateCcw, Server } from 'lucide-react';
 import type { DiagramEdge, DiagramNode, Packet } from '../types';
 import { DiagramCanvas } from '../diagram/DiagramCanvas';
 
@@ -307,6 +307,9 @@ const CAPSTONES = [
 
 export function BlueprintsPage({ onOpenLesson }: { onOpenLesson: (slug: string) => void }) {
   const [stageIdx, setStageIdx] = useState(2); // Default 10K users
+  const [isPaused, setIsPaused] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [replayKey, setReplayKey] = useState(0);
   const stage = SCALE_STAGES[stageIdx];
 
   return (
@@ -357,16 +360,55 @@ export function BlueprintsPage({ onOpenLesson }: { onOpenLesson: (slug: string) 
         {/* Stage Detail + 3D Diagram */}
         <div className="grid xl:grid-cols-[1fr_340px] gap-4 items-start">
           <div className="space-y-3 min-w-0">
-            <div className="grid grid-cols-3 gap-2">
-              {stage.metrics.map((m) => (
-                <div
-                  key={m.label}
-                  className="rounded-xl p-3 border border-[var(--border-subtle)] bg-[var(--bg-surface)] font-mono-ui"
-                >
-                  <div className="text-[10px] uppercase text-[var(--ink-muted)]">{m.label}</div>
-                  <div className="text-sm font-bold text-[var(--ink-primary)] mt-0.5">{m.value}</div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="grid grid-cols-3 gap-2 flex-1 min-w-[260px]">
+                {stage.metrics.map((m) => (
+                  <div
+                    key={m.label}
+                    className="rounded-xl p-2.5 border border-[var(--border-subtle)] bg-[var(--bg-surface)] font-mono-ui"
+                  >
+                    <div className="text-[10px] uppercase text-[var(--ink-muted)]">{m.label}</div>
+                    <div className="text-xs sm:text-sm font-bold text-[var(--ink-primary)] mt-0.5">{m.value}</div>
+                  </div>
+                ))}
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <div className="inline-flex rounded-lg border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-card)] overflow-hidden text-[11px] font-mono-ui">
+                  {[0.5, 1, 1.5].map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => setSpeed(s)}
+                      className={`px-2 py-1.5 cursor-pointer transition ${
+                        speed === s
+                          ? 'bg-[var(--accent-mint)] font-bold text-[var(--ink-primary)]'
+                          : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]'
+                      }`}
+                    >
+                      {s}×
+                    </button>
+                  ))}
                 </div>
-              ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsPaused(false);
+                    setReplayKey((k) => k + 1);
+                  }}
+                  className="btn-framed px-2.5 py-1.5 text-xs bg-[var(--bg-card)] inline-flex items-center gap-1"
+                  aria-label="Phát lại sơ đồ"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsPaused((p) => !p)}
+                  className="btn-framed px-2.5 py-1.5 text-xs bg-[var(--bg-card)] inline-flex items-center gap-1"
+                  aria-label={isPaused ? 'Chạy tiếp' : 'Tạm dừng'}
+                >
+                  {isPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+                </button>
+              </div>
             </div>
 
             <DiagramCanvas
@@ -375,9 +417,9 @@ export function BlueprintsPage({ onOpenLesson }: { onOpenLesson: (slug: string) 
               visibleNodes={stage.visibleNodes}
               highlight={stage.highlight}
               packets={stage.packets}
-              isPaused={false}
-              replayKey={stageIdx}
-              speed={1}
+              isPaused={isPaused}
+              replayKey={stageIdx * 100 + replayKey}
+              speed={speed}
             />
           </div>
 

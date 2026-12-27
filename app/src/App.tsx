@@ -237,10 +237,19 @@ export function App() {
   );
 
   const currentLessonIdx = AVAILABLE_SLUGS.findIndex((s) => s === activeSlug);
+  const prevSlug = currentLessonIdx > 0 ? AVAILABLE_SLUGS[currentLessonIdx - 1] : undefined;
   const nextSlug =
     currentLessonIdx >= 0 && currentLessonIdx + 1 < AVAILABLE_SLUGS.length
       ? AVAILABLE_SLUGS[currentLessonIdx + 1]
       : undefined;
+  const prevLessonMeta = useMemo(
+    () => (prevSlug ? MODULES.flatMap((m) => m.lessons).find((l) => l.slug === prevSlug) : undefined),
+    [prevSlug]
+  );
+  const nextLessonMeta = useMemo(
+    () => (nextSlug ? MODULES.flatMap((m) => m.lessons).find((l) => l.slug === nextSlug) : undefined),
+    [nextSlug]
+  );
   const currentModule = lesson ? MODULES.find((m) => m.id === lesson.module) : undefined;
   const currentStep = lesson ? lesson.steps[stepIndex] ?? lesson.steps[0] : null;
   const lessonProgress = lesson ? progress.lessons[lesson.slug] : undefined;
@@ -465,47 +474,48 @@ export function App() {
               Đang tải bài học...
             </div>
           ) : (
-            <div className="p-4 sm:p-6 space-y-5 max-w-[1440px] mx-auto">
+            <div className="p-3.5 sm:p-5 space-y-3.5 max-w-[1440px] mx-auto">
               {/* Lesson Header */}
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center gap-2 text-xs font-mono-ui text-[var(--ink-muted)]">
-                  <span>
-                    {currentModule?.code}. {currentModule?.title}
-                  </span>
-                  <span>/</span>
-                  <span>Bài {lesson.code}</span>
-                </div>
-                <div className="flex flex-wrap items-baseline justify-between gap-3">
-                  <div>
-                    <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ink-primary)]">
-                      {lesson.title}
-                    </h1>
-                    <p className="mt-1 text-sm text-[var(--ink-secondary)]">
-                      <RichText text={lesson.subtitle} interactive={false} />
-                    </p>
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono-ui text-[var(--ink-muted)]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span>
+                      {currentModule?.code}. {currentModule?.title}
+                    </span>
+                    <span>/</span>
+                    <span>Bài {lesson.code}</span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2 text-xs font-mono-ui">
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)]">
-                      <Clock className="w-3.5 h-3.5" />
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[11px]">
+                      <Clock className="w-3 h-3" />
                       {lesson.minutes} phút
                     </span>
                     <span
-                      className="px-2.5 py-1 rounded-full border border-[var(--border-subtle)] font-semibold"
+                      className="px-2 py-0.5 rounded-full border border-[var(--border-subtle)] font-semibold text-[11px] text-[var(--ink-primary)]"
                       style={{ backgroundColor: LEVEL_BADGE[lesson.level].bg }}
                     >
                       {LEVEL_BADGE[lesson.level].label}
                     </span>
-                    <span className="px-2.5 py-1 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)]">
+                    <span className="px-2 py-0.5 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[11px]">
                       {lesson.steps.length} bước
                     </span>
                   </div>
                 </div>
+                <div>
+                  <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--ink-primary)]">
+                    {lesson.title}
+                  </h1>
+                  <p className="mt-0.5 text-xs sm:text-sm text-[var(--ink-secondary)]">
+                    <RichText text={lesson.subtitle} interactive={false} />
+                  </p>
+                </div>
               </div>
 
-              {/* Practical Goal & Real-World Applications (compact on Tab ① so 3D diagram fits above fold; expanded on Tab ②/③) */}
+              {/* Practical Goal & Real-World Applications (ultra-compact 1-row on Tab ① so 3D diagram sits above the fold; expanded on Tab ②/③) */}
               <PracticalGoalCard
                 key={`goal-${lesson.slug}`}
                 lesson={lesson}
+                compactBar={activeTab === 'visual'}
                 defaultExpanded={activeTab === 'theory' || activeTab === 'realworld'}
                 onNavigateGlossary={openGlossaryTerm}
               />
@@ -683,6 +693,10 @@ export function App() {
                   onNextLesson={
                     nextSlug ? () => handleSelectLesson(nextSlug) : undefined
                   }
+                  onGoToVisual={() => {
+                    setActiveTab('visual');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
                   onNavigateGlossary={openGlossaryTerm}
                 />
               )}
@@ -698,6 +712,41 @@ export function App() {
                   onNavigateGlossary={openGlossaryTerm}
                 />
               )}
+
+              {/* Bottom Lesson Prev / Next Navigation Footer */}
+              <div className="pt-4 mt-2 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3">
+                {prevSlug && prevLessonMeta ? (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectLesson(prevSlug)}
+                    className="btn-framed px-3.5 py-2 text-xs bg-[var(--bg-card)] text-[var(--ink-primary)] text-left"
+                  >
+                    ← Bài {prevLessonMeta.code}: {prevLessonMeta.title}
+                  </button>
+                ) : (
+                  <span />
+                )}
+                {nextSlug && nextLessonMeta ? (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectLesson(nextSlug)}
+                    className="btn-framed px-3.5 py-2 text-xs bg-[var(--accent-mint)] text-[var(--ink-primary)] text-right"
+                  >
+                    Bài {nextLessonMeta.code}: {nextLessonMeta.title} →
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRoute('blueprints');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="btn-framed px-3.5 py-2 text-xs bg-[var(--accent-lavender)] text-[var(--ink-primary)]"
+                  >
+                    Xem Kiến trúc 10M users &amp; 4 Dự án Cuối khóa →
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </main>

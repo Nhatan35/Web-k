@@ -104,14 +104,21 @@ export function CommandPalette({
   }, [onSelectLesson, onOpenGlossary, onOpenRoute]);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const norm = (s: string) =>
+      s
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/Đ/g, 'D')
+        .toLowerCase();
+    const q = norm(query.trim());
     if (!q) return entries.slice(0, 12);
     return entries
       .filter(
         (e) =>
-          e.title.toLowerCase().includes(q) ||
-          e.subtitle.toLowerCase().includes(q) ||
-          e.badge.toLowerCase().includes(q)
+          norm(e.title).includes(q) ||
+          norm(e.subtitle).includes(q) ||
+          norm(e.badge).includes(q)
       )
       .slice(0, 14);
   }, [entries, query]);

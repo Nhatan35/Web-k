@@ -24,7 +24,7 @@ export function TerminalPage({
       </div>
 
       <InteractiveTerminal
-        title="Phòng Lab Tự Do (Hỗ trợ đầy đủ 20+ lệnh Module 0, 1 & 2)"
+        title="Phòng Lab Tự Do (Hỗ trợ 30+ lệnh từ Module 0 → 11: curl.exe, nslookup, node, docker, grpcurl, wscat...)"
         tall
         persistedTags={persistedTags}
         onCompleteTag={onCompleteTag}

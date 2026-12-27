@@ -96,6 +96,13 @@ export const m0_03_js_node: Lesson = {
       highlight: ['api'],
       packets: [{ from: 'script', to: 'api', type: 'error', label: 'Đứng im chờ 150 ms...' }],
       metrics: { 'Đọc RAM': '0.0001 ms', 'Gọi mạng': '~150 ms (×1.500.000)' },
+      callouts: [
+        {
+          kind: 'changed',
+          title: 'Vì sao khoảng cách 1,5 triệu lần lại quan trọng?',
+          text: 'Trong 150 ms đứng chờ 1 gói tin mạng, CPU có thể thực thi hàng trăm triệu phép tính! Thiết kế Non-blocking I/O giúp Server không bao giờ lãng phí khoảng trống đó.',
+        },
+      ],
     },
     {
       title: 'Bước 5: Giải pháp của Node.js — Event Loop và `async / await`',
@@ -143,6 +150,13 @@ export const m0_03_js_node: Lesson = {
         { from: 'loop', to: 'script', type: 'response', label: 'Kích hoạt hàm .on("connection")' },
       ],
       metrics: { 'Cú pháp': 'emitter.on(tên, hàm)', 'CPU lúc rảnh': '0%' },
+      callouts: [
+        {
+          kind: 'good',
+          title: 'Mẫu hình chung của cả Web lẫn Backend',
+          text: 'Dù là nút bấm trình duyệt (`button.addEventListener("click", ...)`), ổ cắm TCP (`socket.on("data", ...)`) hay WebSocket (`ws.on("message", ...)`), tất cả đều dùng chung tư duy Event-Driven!',
+        },
+      ],
     },
     {
       title: 'Bước 8: Sẵn sàng chạy file lab `.mjs` đầu tiên bằng `node`!',

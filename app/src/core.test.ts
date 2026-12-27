@@ -26,6 +26,15 @@ import { routeLbRequest, type LbServer } from './simulators/LoadBalancerSim';
 import { simulateFlakyPayment } from './simulators/RetryIdempotencySim';
 import { consumeToken, refillToken } from './simulators/RateLimiterSim';
 import { LESSONS } from './content/lessons';
+import { GLOSSARY_TERMS } from './content/glossary';
+
+describe('Glossary integrity', () => {
+  it('has 80+ unique glossary terms with zero duplicate keys', () => {
+    const terms = GLOSSARY_TERMS.map((t) => t.term);
+    expect(terms.length).toBeGreaterThanOrEqual(80);
+    expect(new Set(terms).size).toBe(terms.length);
+  });
+});
 
 describe('Progress store', () => {
   it('marks lesson complete only when diagram finished AND quiz >= 70%', () => {

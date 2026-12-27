@@ -645,7 +645,7 @@ All Lab 2.9 checks passed!`,
       '25% Đúng cú pháp `Content-Disposition: attachment; filename="tai-lieu.pdf"`',
     ],
     sampleSolution:
-      '- **1) Status Line:** `HTTP/1.1 206 Partial Content` (do `If-Range: "pdf-v3"` khớp với phiên bản hiện tại trên server).\n- **2) Quảng bá hỗ trợ Range:** `Accept-Ranges: bytes`\n- **3) Khoảng byte trả về:** `Content-Range: bytes 1000-1999/1000000`\n- **4) Độ dài đoạn dữ liệu:** `Content-Length: 1000` *(vì khoảng đóng `[1000, 1999]` có `1999 - 1000 + 1 = 1000` bytes!)*\n- **5) Ép tải về máy:** `Content-Disposition: attachment; filename="tai-lieu.pdf"`',
+      '- **1) Status Line:** `HTTP/1.1 206 Partial Content` *(do `If-Range: "pdf-v3"` khớp hoàn toàn với phiên bản `ETag` hiện tại trên server; nếu file đã đổi sang `"pdf-v4"`, server phải bỏ qua `Range` và trả `HTTP/1.1 200 OK` cùng toàn bộ `1.000.000` bytes mới để tránh ghép hỏng file!).*\n- **2) Quảng bá hỗ trợ cắt đoạn:** `Accept-Ranges: bytes`\n- **3) Khoảng byte trả về:** `Content-Range: bytes 1000-1999/1000000`\n- **4) Độ dài đoạn dữ liệu:** `Content-Length: 1000` *(công thức khoảng đóng `[start, end]`: `1999 - 1000 + 1 = 1000` bytes; tuyệt đối không bật nén Gzip lên phản hồi `206` để tránh lệch tọa độ byte!)*\n- **5) Ép tải về máy & giữ tên chuẩn:** `Content-Disposition: attachment; filename="tai-lieu.pdf"` kết hợp `ETag: "pdf-v3"` và `X-Content-Type-Options: nosniff`.\n- **6) Lưu ý triển khai Server:** Đọc đúng khoảng byte bằng `fs.createReadStream("tai-lieu.pdf", { start: 1000, end: 1999 })` (tốn vài chục KB RAM), tuyệt đối không dùng `fs.readFileSync()` gây OOM; nếu client gửi vượt biên (`start >= 1000000`), trả `HTTP/1.1 416 Range Not Satisfiable` kèm `Content-Range: bytes */1000000`.',
   },
   viva: [
     {

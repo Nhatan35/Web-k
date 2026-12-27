@@ -30,12 +30,15 @@ function resolvePracticalGoal(lesson: Lesson): PracticalGoal {
 interface PracticalGoalCardProps {
   lesson: Lesson;
   defaultExpanded?: boolean;
+  /** Ultra-compact 1-row bar on Tab ① so 100% of the 3D diagram stays above the fold */
+  compactBar?: boolean;
   onNavigateGlossary?: (term: string) => void;
 }
 
 export function PracticalGoalCard({
   lesson,
   defaultExpanded = false,
+  compactBar = false,
   onNavigateGlossary,
 }: PracticalGoalCardProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
@@ -48,29 +51,39 @@ export function PracticalGoalCard({
   return (
     <section
       aria-label="Mục tiêu và ứng dụng thực tế của bài học"
-      className="rounded-2xl border-[1.5px] border-[var(--accent-blue)] bg-[var(--accent-blue-soft)] overflow-hidden"
+      className="rounded-xl border-[1.5px] border-[var(--accent-blue)] bg-[var(--accent-blue-soft)] overflow-hidden"
     >
-      {/* Header row: always visible */}
-      <div className="px-4 py-3 flex flex-wrap items-start justify-between gap-2.5">
-        <div className="space-y-1 flex-1 min-w-[240px]">
-          <div className="flex flex-wrap items-center gap-2">
+      {/* Header row: ultra-compact single strip on Tab ① when collapsed */}
+      <div
+        className={`flex flex-wrap items-center justify-between gap-2 ${
+          compactBar && !expanded ? 'px-3.5 py-2' : 'px-4 py-3 items-start gap-2.5'
+        }`}
+      >
+        <div className={`flex-1 min-w-[220px] ${compactBar && !expanded ? 'flex flex-wrap items-center gap-x-2.5 gap-y-1' : 'space-y-1'}`}>
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
             <span className="inline-flex items-center gap-1.5 font-mono-ui text-[11px] font-bold uppercase tracking-wider text-[var(--ink-primary)]">
-              <Target className="w-3.5 h-3.5 text-[var(--text-link)]" />
-              Mục tiêu &amp; Ứng dụng thực tế của bài {lesson.code}
+              <Target className="w-3.5 h-3.5 text-[var(--text-link)] shrink-0" />
+              Mục tiêu bài {lesson.code}
             </span>
-            <div className="flex flex-wrap gap-1">
-              {data.usedBy.map((role) => (
-                <span
-                  key={role}
-                  className="font-mono-ui text-[10px] px-2 py-0.5 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]"
-                >
-                  {role}
-                </span>
-              ))}
-            </div>
+            {(!compactBar || expanded) && (
+              <div className="flex flex-wrap gap-1">
+                {data.usedBy.map((role) => (
+                  <span
+                    key={role}
+                    className="font-mono-ui text-[10px] px-2 py-0.5 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]"
+                  >
+                    {role}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
-          <p className="text-xs sm:text-sm text-[var(--ink-primary)] leading-relaxed">
-            <strong className="font-mono-ui text-xs">Mục tiêu: </strong>
+          <p
+            className={`text-xs text-[var(--ink-primary)] leading-snug m-0 ${
+              compactBar && !expanded ? 'line-clamp-1 flex-1 min-w-[200px]' : 'sm:text-sm leading-relaxed'
+            }`}
+          >
+            {(!compactBar || expanded) && <strong className="font-mono-ui text-xs">Mục tiêu: </strong>}
             <RichText text={data.goal} onNavigateGlossary={onNavigateGlossary} />
           </p>
         </div>

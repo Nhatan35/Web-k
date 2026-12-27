@@ -154,11 +154,11 @@ export function DiagramCanvas({
 
   return (
     <div className="w-full overflow-hidden rounded-2xl border-[1.5px] border-[var(--border-subtle)] bg-[var(--stage-bg)] shadow-sm flex flex-col">
-      {/* Top docked Live Sequence Trace Strip — NEVER overlaps any 3D block! */}
+      {/* Top docked Live Sequence Trace Strip — single compact horizontal row so 3D stage stays above the fold! */}
       {packets.length > 0 && (
-        <div className="px-3.5 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--hud-bg)] flex flex-wrap items-center gap-2">
-          <span className="text-[10px] font-mono-ui uppercase tracking-wider text-[var(--ink-muted)] mr-1 shrink-0">
-            Luồng trực tiếp ({speed}×):
+        <div className="px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--hud-bg)] flex items-center gap-1.5 overflow-x-auto">
+          <span className="text-[10px] font-mono-ui uppercase tracking-wider text-[var(--ink-muted)] mr-0.5 shrink-0">
+            Luồng ({speed}×):
           </span>
           {packets.map((p, i) => {
             const isCurrent = i === activeIdx && isPacketInFlight;
@@ -167,9 +167,12 @@ export function DiagramCanvas({
             const fromName = nodeMap.get(p.from)?.label ?? p.from;
             const toName = nodeMap.get(p.to)?.label ?? p.to;
             return (
-              <div
+              <button
                 key={i}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono-ui transition border ${
+                type="button"
+                onClick={() => setElapsedMs(i * perPacketMs + 40)}
+                title={`Bấm để phát ngay gói: ${p.label ?? PACKET_COLORS[p.type].label} (${fromName} → ${toName})`}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono-ui transition border cursor-pointer shrink-0 whitespace-nowrap hover:border-[var(--border-strong)] ${
                   isCurrent
                     ? 'bg-[var(--bg-card)] border-[var(--border-strong)] text-[var(--ink-primary)] font-semibold shadow-sm'
                     : isPast
@@ -185,10 +188,7 @@ export function DiagramCanvas({
                   }}
                 />
                 <span>{p.label ?? PACKET_COLORS[p.type].label}</span>
-                <span className="hidden xl:inline text-[10px] text-[var(--ink-muted)]">
-                  ({fromName} → {toName})
-                </span>
-              </div>
+              </button>
             );
           })}
         </div>
@@ -196,8 +196,8 @@ export function DiagramCanvas({
 
       <div className="relative">
       <svg
-        viewBox="0 0 1000 500"
-        className="w-full h-auto block select-none min-h-[340px] sm:min-h-[430px]"
+        viewBox="0 25 1000 445"
+        className="w-full h-auto block select-none min-h-[290px] sm:min-h-[360px] max-h-[430px]"
         role="img"
         aria-label="Sơ đồ 3D isometric minh họa giao tiếp mạng"
       >
@@ -295,31 +295,45 @@ export function DiagramCanvas({
                 strokeLinecap="round"
                 markerEnd={isEdgeActive ? undefined : 'url(#edge-arrow)'}
               />
-              {/* Clean unobtrusive edge label */}
-              {edge.label && visible && (
-                <g transform={`translate(${cx}, ${cy - 13})`}>
-                  <rect
-                    x={-(edge.label.length * 3.1 + 8)}
-                    y="-9.5"
-                    width={edge.label.length * 6.2 + 16}
-                    height="17"
-                    rx="6"
-                    fill="var(--stage-bg)"
-                    opacity="0.92"
-                  />
-                  <text
-                    x="0"
-                    y="2.5"
-                    textAnchor="middle"
-                    className="font-mono-ui"
-                    fontSize="10"
-                    fontWeight={isEdgeActive ? '700' : '500'}
-                    fill={activeColor ?? 'var(--ink-secondary)'}
-                  >
-                    {edge.label}
-                  </text>
-                </g>
-              )}
+              {/* Clean auto-fitted edge label — never collides with adjacent 3D cubes */}
+              {edge.label && visible && (() => {
+                const dist = Math.hypot(b.x - a.x, b.y - a.y);
+                const availW = Math.max(52, dist - 118);
+                const charW = 5.7;
+                const maxChars = Math.max(8, Math.floor((availW - 14) / charW));
+                const displayLabel =
+                  edge.label.length > maxChars
+                    ? `${edge.label.slice(0, maxChars - 1).trimEnd()}…`
+                    : edge.label;
+                const pillW = Math.min(availW, displayLabel.length * charW + 14);
+                return (
+                  <g transform={`translate(${cx}, ${cy - 13})`}>
+                    <title>{edge.label}</title>
+                    <rect
+                      x={-pillW / 2}
+                      y="-9"
+                      width={pillW}
+                      height="16.5"
+                      rx="6"
+                      fill="var(--stage-bg)"
+                      stroke="var(--border-subtle)"
+                      strokeWidth="0.8"
+                      opacity="0.94"
+                    />
+                    <text
+                      x="0"
+                      y="2.5"
+                      textAnchor="middle"
+                      className="font-mono-ui"
+                      fontSize="9.5"
+                      fontWeight={isEdgeActive ? '700' : '500'}
+                      fill={activeColor ?? 'var(--ink-secondary)'}
+                    >
+                      {displayLabel}
+                    </text>
+                  </g>
+                );
+              })()}
             </g>
           );
         })}

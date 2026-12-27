@@ -54,6 +54,13 @@ export const m0_04_git_docker: Lesson = {
       highlight: ['host'],
       packets: [],
       metrics: { 'Không có Git': 'Copy tay v1, v2, v3', 'Có Git': 'Lịch sử từng dòng' },
+      callouts: [
+        {
+          kind: 'key',
+          title: 'Git ≠ GitHub!',
+          text: '**Git** là phần mềm lưu lịch sử chạy **ngay trên máy Windows của bạn** (không cần mạng). **GitHub** là dịch vụ đám mây lưu bản sao kho Git để cộng tác và deploy lên Vercel.',
+        },
+      ],
     },
     {
       title: 'Bước 2: Quy trình 3 nhịp của Git (`add` → `commit` → `push`)',
@@ -100,6 +107,13 @@ export const m0_04_git_docker: Lesson = {
       highlight: ['ctr'],
       packets: [{ from: 'img', to: 'ctr', type: 'event', label: 'docker run → Đúc Container (<1s)' }],
       metrics: { 'Khởi động': '< 1 giây', 'Cô lập': 'Tiến trình & Mạng riêng' },
+      callouts: [
+        {
+          kind: 'myth',
+          title: 'Hay nhầm Container với Máy ảo (VM)',
+          text: 'Container **không** chạy thêm một bản Windows/Linux nặng 20 GB bên trong. Nó chia sẻ nhân hệ điều hành và chỉ cô lập tiến trình nên khởi động chưa tới 1 giây!',
+        },
+      ],
     },
     {
       title: 'Bước 6: Cờ `-p` (Port Mapping) — nối cổng Windows vào Container',
@@ -131,6 +145,13 @@ export const m0_04_git_docker: Lesson = {
         { from: 'ctr', to: 'vol', type: 'event', label: 'Ghi dữ liệu DB ra Volume bền vững' },
       ],
       metrics: { 'Không có -v': 'Xóa container = mất DB!', 'Có Volume -v': 'Dữ liệu sống mãi ✓' },
+      callouts: [
+        {
+          kind: 'changed',
+          title: 'Bẫy mạng nội bộ Docker',
+          text: 'Nếu Container App gọi `localhost:6379` để tìm Container Redis, nó sẽ gọi nhầm chính nó! Giữa 2 Container phải gọi bằng **tên service** (ví dụ `redis:6379`) trong cùng Docker Network.',
+        },
+      ],
     },
     {
       title: 'Bước 8: Hoàn tất Module 00 — chính thức bước vào Module 01: Nền tảng mạng!',

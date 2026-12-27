@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BookMarked, Search, ArrowRight } from 'lucide-react';
 import { GLOSSARY_TERMS } from '../content/glossary';
 
@@ -7,9 +7,22 @@ interface GlossaryPageProps {
   onOpenLesson: (slug: string) => void;
 }
 
+const normVi = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase();
+
 export function GlossaryPage({ initialQuery = '', onOpenLesson }: GlossaryPageProps) {
   const [query, setQuery] = useState(initialQuery);
   const [category, setCategory] = useState<string>('Tất cả');
+
+  useEffect(() => {
+    setQuery(initialQuery);
+    if (initialQuery) setCategory('Tất cả');
+  }, [initialQuery]);
 
   const categories = useMemo(() => {
     const set = new Set(GLOSSARY_TERMS.map((t) => t.category));
@@ -17,15 +30,15 @@ export function GlossaryPage({ initialQuery = '', onOpenLesson }: GlossaryPagePr
   }, []);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = normVi(query.trim());
     return GLOSSARY_TERMS.filter((t) => {
       if (category !== 'Tất cả' && t.category !== category) return false;
       if (!q) return true;
       return (
-        t.term.toLowerCase().includes(q) ||
-        t.viTitle.toLowerCase().includes(q) ||
-        t.definition.toLowerCase().includes(q) ||
-        (t.aliases ?? []).some((a) => a.toLowerCase().includes(q))
+        normVi(t.term).includes(q) ||
+        normVi(t.viTitle).includes(q) ||
+        normVi(t.definition).includes(q) ||
+        (t.aliases ?? []).some((a) => normVi(a).includes(q))
       );
     });
   }, [query, category]);
@@ -40,8 +53,8 @@ export function GlossaryPage({ initialQuery = '', onOpenLesson }: GlossaryPagePr
         <h1 className="text-2xl font-bold text-[var(--ink-primary)]">
           Tra cứu nhanh thuật ngữ mạng & web
         </h1>
-        <div className="flex flex-col sm:flex-row gap-2.5">
-          <div className="relative flex-1">
+        <div className="flex flex-col gap-3">
+          <div className="relative w-full">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]" />
             <input
               type="text"
