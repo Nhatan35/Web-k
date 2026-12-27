@@ -134,7 +134,7 @@ export function MentorView({
         <section className="card-paper p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 font-mono-ui text-xs font-bold uppercase tracking-wider text-[var(--ink-primary)]">
-              <Award className="w-4 h-4 text-amber-600" />
+              <Award className="w-4 h-4 text-amber-500" />
               Bài tập Deliverable thực chiến (Thang 100 điểm)
             </div>
           </div>
@@ -211,7 +211,7 @@ export function MentorView({
       {lesson.viva && lesson.viva.length > 0 && (
         <section className="card-paper p-5 space-y-3">
           <div className="flex items-center gap-2 font-mono-ui text-xs font-bold uppercase tracking-wider text-[var(--ink-primary)]">
-            <ShieldCheck className="w-4 h-4 text-purple-600" />
+            <ShieldCheck className="w-4 h-4 text-[var(--text-link)]" />
             Vòng Phản biện Viva (Hội đồng 3 vai trò)
           </div>
           <p className="text-xs sm:text-sm text-[var(--ink-secondary)]">

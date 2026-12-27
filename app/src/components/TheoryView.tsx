@@ -25,7 +25,7 @@ function CopyCodeBlock({ language, caption, content }: { language: string; capti
             onClick={handleCopy}
             className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--bg-card)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-[var(--ink-primary)] cursor-pointer"
           >
-            {copied ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+            {copied ? <Check className="w-3 h-3 text-[var(--text-success)]" /> : <Copy className="w-3 h-3" />}
             {copied ? 'Đã copy' : 'Copy'}
           </button>
         </div>
@@ -272,7 +272,7 @@ export function TheoryView({ lesson, onNavigateGlossary, onNextTab }: TheoryView
         <section id="theory-edge" className="scroll-mt-20 rounded-xl p-5 border-[1.5px] border-[var(--accent-rose)] bg-[var(--accent-rose-soft)] space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 font-mono-ui text-xs font-bold uppercase tracking-wider text-[var(--ink-primary)]">
-              <ShieldAlert className="w-4 h-4 text-rose-600" />
+              <ShieldAlert className="w-4 h-4 text-[var(--text-danger)]" />
               Lớp 2 · Góc khuất & Ngoại lệ Production (Edge Cases)
             </div>
             <span className="font-mono-ui text-[11px] text-[var(--ink-secondary)]">

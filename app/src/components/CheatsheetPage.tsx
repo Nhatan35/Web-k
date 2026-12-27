@@ -25,7 +25,7 @@ export function CheatsheetPage({ onOpenLesson }: { onOpenLesson: (slug: string) 
 
       <div className="grid md:grid-cols-2 gap-4">
         {/* Card 1: 4 layers */}
-        <section className="card-paper p-4 space-y-2.5">
+        <section className="card-paper p-4 space-y-2.5 min-w-0 overflow-hidden break-words">
           <div className="flex items-center justify-between">
             <h2 className="font-mono-ui text-sm font-bold">1. Mô hình TCP/IP 4 lớp</h2>
             <button
@@ -36,7 +36,8 @@ export function CheatsheetPage({ onOpenLesson }: { onOpenLesson: (slug: string) 
               Bài 1.1 →
             </button>
           </div>
-          <table className="w-full text-xs border-collapse">
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs border-collapse">
             <tbody>
               <tr className="border-b border-[var(--border-subtle)]">
                 <td className="py-1.5 font-mono-ui font-bold">4. Application</td>
@@ -56,10 +57,11 @@ export function CheatsheetPage({ onOpenLesson }: { onOpenLesson: (slug: string) 
               </tr>
             </tbody>
           </table>
+          </div>
         </section>
 
         {/* Card 2: Private IP & CIDR */}
-        <section className="card-paper p-4 space-y-2.5">
+        <section className="card-paper p-4 space-y-2.5 min-w-0 overflow-hidden break-words">
           <div className="flex items-center justify-between">
             <h2 className="font-mono-ui text-sm font-bold">2. IP Private, Loopback & CIDR</h2>
             <button
@@ -80,7 +82,7 @@ export function CheatsheetPage({ onOpenLesson }: { onOpenLesson: (slug: string) 
         </section>
 
         {/* Card 3: Ports */}
-        <section className="card-paper p-4 space-y-2.5">
+        <section className="card-paper p-4 space-y-2.5 min-w-0 overflow-hidden break-words">
           <div className="flex items-center justify-between">
             <h2 className="font-mono-ui text-sm font-bold">3. Cổng mạng cần nhớ (0–65535)</h2>
             <button
@@ -105,7 +107,7 @@ export function CheatsheetPage({ onOpenLesson }: { onOpenLesson: (slug: string) 
         </section>
 
         {/* Card 4: TCP vs UDP */}
-        <section className="card-paper p-4 space-y-2.5">
+        <section className="card-paper p-4 space-y-2.5 min-w-0 overflow-hidden break-words">
           <div className="flex items-center justify-between">
             <h2 className="font-mono-ui text-sm font-bold">4. TCP vs UDP</h2>
             <button
@@ -123,7 +125,7 @@ export function CheatsheetPage({ onOpenLesson }: { onOpenLesson: (slug: string) 
         </section>
 
         {/* Card 5: DNS Records */}
-        <section className="card-paper p-4 space-y-2.5">
+        <section className="card-paper p-4 space-y-2.5 min-w-0 overflow-hidden break-words">
           <div className="flex items-center justify-between">
             <h2 className="font-mono-ui text-sm font-bold">5. Bản ghi DNS & Migration</h2>
             <button
@@ -143,7 +145,7 @@ export function CheatsheetPage({ onOpenLesson }: { onOpenLesson: (slug: string) 
         </section>
 
         {/* Card 6: PowerShell Troubleshooting Toolkit */}
-        <section className="card-paper p-4 space-y-2.5">
+        <section className="card-paper p-4 space-y-2.5 min-w-0 overflow-hidden break-words">
           <div className="flex items-center justify-between">
             <h2 className="font-mono-ui text-sm font-bold">6. Lệnh chẩn đoán nhanh (Windows)</h2>
             <button
@@ -164,7 +166,7 @@ curl.exe -I https://...   # Xem HTTP headers & timing`}</pre>
         </section>
 
         {/* Card 7: HTTP Methods & Status Codes */}
-        <section className="card-paper p-4 space-y-2.5">
+        <section className="card-paper p-4 space-y-2.5 min-w-0 overflow-hidden break-words">
           <div className="flex items-center justify-between">
             <h2 className="font-mono-ui text-sm font-bold">7. HTTP Methods & Status Codes</h2>
             <button
@@ -186,7 +188,7 @@ curl.exe -I https://...   # Xem HTTP headers & timing`}</pre>
         </section>
 
         {/* Card 8: Cookie, TLS 1.3 & HTTP/2-3 */}
-        <section className="card-paper p-4 space-y-2.5">
+        <section className="card-paper p-4 space-y-2.5 min-w-0 overflow-hidden break-words">
           <div className="flex items-center justify-between">
             <h2 className="font-mono-ui text-sm font-bold">8. Cookie, HTTPS/TLS 1.3 & HTTP/3</h2>
             <button
@@ -207,7 +209,7 @@ curl.exe -I https://...   # Xem HTTP headers & timing`}</pre>
         </section>
 
         {/* Card 9: Browser, CORS & Caching */}
-        <section className="card-paper p-4 space-y-2.5">
+        <section className="card-paper p-4 space-y-2.5 min-w-0 overflow-hidden break-words">
           <div className="flex items-center justify-between">
             <h2 className="font-mono-ui text-sm font-bold">9. Trình duyệt, CORS & HTTP Cache</h2>
             <button
@@ -227,7 +229,7 @@ curl.exe -I https://...   # Xem HTTP headers & timing`}</pre>
         </section>
 
         {/* Card 10: API Styles & File Upload */}
-        <section className="card-paper p-4 space-y-2.5">
+        <section className="card-paper p-4 space-y-2.5 min-w-0 overflow-hidden break-words">
           <div className="flex items-center justify-between">
             <h2 className="font-mono-ui text-sm font-bold">10. REST, GraphQL, gRPC & Webhook</h2>
             <button
@@ -248,7 +250,7 @@ curl.exe -I https://...   # Xem HTTP headers & timing`}</pre>
         </section>
 
         {/* Card 11: Realtime Matrix */}
-        <section className="card-paper p-4 space-y-2.5">
+        <section className="card-paper p-4 space-y-2.5 min-w-0 overflow-hidden break-words">
           <div className="flex items-center justify-between">
             <h2 className="font-mono-ui text-sm font-bold">11. Ma trận chọn công nghệ Realtime</h2>
             <button
@@ -268,7 +270,7 @@ curl.exe -I https://...   # Xem HTTP headers & timing`}</pre>
         </section>
 
         {/* Card 12: Auth, JWT & OAuth 2.0 */}
-        <section className="card-paper p-4 space-y-2.5">
+        <section className="card-paper p-4 space-y-2.5 min-w-0 overflow-hidden break-words">
           <div className="flex items-center justify-between">
             <h2 className="font-mono-ui text-sm font-bold">12. Xác thực: Session, JWT & OAuth 2.0</h2>
             <button
@@ -288,7 +290,7 @@ curl.exe -I https://...   # Xem HTTP headers & timing`}</pre>
         </section>
 
         {/* Card 13: Infra, Distributed Systems & Email */}
-        <section className="card-paper p-4 space-y-2.5">
+        <section className="card-paper p-4 space-y-2.5 min-w-0 overflow-hidden break-words">
           <div className="flex items-center justify-between">
             <h2 className="font-mono-ui text-sm font-bold">13. Hạ tầng: LB, CDN, Redis & Queue</h2>
             <button
@@ -309,7 +311,7 @@ curl.exe -I https://...   # Xem HTTP headers & timing`}</pre>
         </section>
 
         {/* Card 14: Reliability & OWASP Security */}
-        <section className="card-paper p-4 space-y-2.5">
+        <section className="card-paper p-4 space-y-2.5 min-w-0 overflow-hidden break-words">
           <div className="flex items-center justify-between">
             <h2 className="font-mono-ui text-sm font-bold">14. Độ tin cậy & Bảo mật OWASP</h2>
             <button

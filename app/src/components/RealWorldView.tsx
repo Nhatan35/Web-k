@@ -39,7 +39,7 @@ export function RealWorldView({ lesson, onNavigateGlossary, onNextTab }: RealWor
               <RichText text={item.story} onNavigateGlossary={onNavigateGlossary} />
             </p>
             <div className="rounded-lg p-3 bg-[var(--accent-mint-soft)] border border-[var(--accent-mint)] flex items-start gap-2">
-              <Sparkles className="w-4 h-4 shrink-0 mt-0.5 text-emerald-700" />
+              <Sparkles className="w-4 h-4 shrink-0 mt-0.5 text-[var(--text-success)]" />
               <div className="text-xs sm:text-sm text-[var(--ink-primary)] leading-relaxed">
                 <strong className="font-mono-ui">Bài học rút ra: </strong>
                 <RichText text={item.takeaway} onNavigateGlossary={onNavigateGlossary} />

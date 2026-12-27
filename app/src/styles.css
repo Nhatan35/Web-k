@@ -157,6 +157,14 @@ code.inline-token {
   background: var(--ink-muted);
 }
 
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Clean print layout for Cheatsheet PDF export */
 @media print {
   header,

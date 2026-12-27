@@ -117,7 +117,7 @@ export function TerminalPage({
                       >
                         <span className="flex items-center gap-1.5 min-w-0">
                           {done ? (
-                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-[var(--text-success)]" />
                           ) : (
                             <Play className="w-3 h-3 shrink-0 text-[var(--text-link)]" />
                           )}

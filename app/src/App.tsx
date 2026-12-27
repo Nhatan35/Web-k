@@ -293,13 +293,13 @@ export function App() {
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg-page)] text-[var(--ink-primary)]">
       {/* Top Navbar */}
-      <header className="sticky top-0 z-30 h-14 px-3 sm:px-5 flex items-center justify-between gap-3 bg-[var(--bg-surface)] border-b-[1.5px] border-[var(--border-strong)]">
-        <div className="flex items-center gap-2 shrink-0">
+      <header className="sticky top-0 z-30 h-14 px-2.5 sm:px-5 flex items-center justify-between gap-2 bg-[var(--bg-surface)] border-b-[1.5px] border-[var(--border-strong)]">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setMobileMenuOpen((v) => !v)}
             className="lg:hidden p-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] cursor-pointer shrink-0"
-            aria-label="Mở menu bài học"
+            aria-label={mobileMenuOpen ? 'Đóng menu bài học' : 'Mở menu bài học'}
           >
             {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
           </button>
@@ -327,7 +327,7 @@ export function App() {
           </button>
         </div>
 
-        <nav className="flex items-center gap-1 sm:gap-1.5 min-w-0 overflow-x-auto">
+        <nav className="flex items-center gap-1 sm:gap-1.5 min-w-0 overflow-x-auto no-scrollbar">
           <button
             type="button"
             onClick={() => setRoute('overview')}
@@ -344,13 +344,15 @@ export function App() {
           <button
             type="button"
             onClick={() => setRoute('learn')}
-            className={`px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-mono-ui font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+            aria-label="Bài học"
+            className={`p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg text-xs font-mono-ui font-semibold border transition inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
               route === 'learn'
                 ? 'bg-[var(--accent-mint)] border-[var(--border-strong)]'
                 : 'bg-transparent border-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-card)]'
             }`}
           >
-            Bài học
+            <BookOpen className="w-3.5 h-3.5 sm:hidden" />
+            <span className="hidden sm:inline">Bài học</span>
           </button>
           <button
             type="button"
@@ -447,14 +449,14 @@ export function App() {
             onClick={() =>
               setProgress((p) => ({ ...p, theme: p.theme === 'dark' ? 'light' : 'dark' }))
             }
-            className="p-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] hover:brightness-95 cursor-pointer"
+            className="p-1.5 sm:p-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] hover:brightness-95 cursor-pointer shrink-0"
             title={progress.theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
             aria-label="Đổi giao diện sáng tối"
           >
             {progress.theme === 'dark' ? (
-              <Sun className="w-4 h-4" />
+              <Sun className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             ) : (
-              <Moon className="w-4 h-4" />
+              <Moon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             )}
           </button>
         </nav>
@@ -588,7 +590,7 @@ export function App() {
               />
 
               {/* 6-Part Lesson Tabs */}
-              <div role="tablist" aria-label="Các phần của bài học" className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-[var(--border-subtle)]">
+              <div role="tablist" aria-label="Các phần của bài học" className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 border-b border-[var(--border-subtle)]">
                 {TAB_ITEMS.map((tab) => {
                   const Icon = tab.icon;
                   const active = activeTab === tab.id;
@@ -619,10 +621,10 @@ export function App() {
                   <div className="space-y-3 min-w-0">
                     {/* Metrics + Playback Bar */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex-1 min-w-[240px]">
+                      <div className="flex-1 min-w-[220px]">
                         <MetricCards metrics={currentStep.metrics} />
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <div className="inline-flex rounded-lg border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-card)] overflow-hidden text-[11px] font-mono-ui">
                           {[0.5, 1, 1.5].map((s) => (
                             <button
@@ -751,6 +753,7 @@ export function App() {
 
               {activeTab === 'lab' && (
                 <LabView
+                  key={lesson.slug}
                   lesson={lesson}
                   persistedTerminalTags={progress.completedTerminalTags ?? []}
                   onCompleteTerminalTag={(tag) => setProgress((p) => markTerminalTagDone(p, tag))}

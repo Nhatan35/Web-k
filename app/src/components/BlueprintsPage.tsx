@@ -346,7 +346,7 @@ export function BlueprintsPage({ onOpenLesson }: { onOpenLesson: (slug: string) 
               key={s.users}
               type="button"
               onClick={() => setStageIdx(idx)}
-              className={`px-3 py-2 rounded-xl border-[1.5px] font-mono-ui text-xs font-bold cursor-pointer transition ${
+              className={`px-2 sm:px-3 py-2 rounded-xl border-[1.5px] font-mono-ui text-[11px] sm:text-xs font-bold whitespace-nowrap cursor-pointer transition ${
                 idx === stageIdx
                   ? 'bg-[var(--accent-mint)] border-[var(--border-strong)] text-[var(--ink-primary)] shadow-sm'
                   : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)]'

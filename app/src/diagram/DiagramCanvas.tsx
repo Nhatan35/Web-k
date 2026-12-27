@@ -156,7 +156,7 @@ export function DiagramCanvas({
     <div className="w-full overflow-hidden rounded-2xl border-[1.5px] border-[var(--border-subtle)] bg-[var(--stage-bg)] shadow-sm flex flex-col">
       {/* Top docked Live Sequence Trace Strip — single compact horizontal row so 3D stage stays above the fold! */}
       {packets.length > 0 && (
-        <div className="px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--hud-bg)] flex items-center gap-1.5 overflow-x-auto">
+        <div className="px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--hud-bg)] flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           <span className="text-[10px] font-mono-ui uppercase tracking-wider text-[var(--ink-muted)] mr-0.5 shrink-0">
             Luồng ({speed}×):
           </span>

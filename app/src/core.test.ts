@@ -7,7 +7,7 @@ import {
   recordStepVisit,
   saveFeynmanNote,
 } from './store/progress';
-import { gradeQuiz } from './quiz/QuizEngine';
+import { getShuffledOptionOrder, gradeQuiz } from './quiz/QuizEngine';
 import { resolveDnsQuery } from './simulators/DnsResolverSim';
 import { simulateTransport } from './simulators/TcpHandshakeSim';
 import { calculateCidr } from './simulators/NatCidrSim';
@@ -67,6 +67,16 @@ describe('Quiz grading', () => {
     expect(res.score).toBe(dnsLesson.quiz.length);
     expect(res.passed).toBe(true);
     expect(res.wrongIds).toEqual([]);
+  });
+
+  it('distributes displayed correct answer positions across A-D deterministically', () => {
+    const dnsLesson = LESSONS.find((l) => l.slug === 'm1-05-dns')!;
+    const displayedPositions = dnsLesson.quiz.map((q) => {
+      const order = getShuffledOptionOrder(q.id, q.options.length);
+      expect(new Set(order).size).toBe(q.options.length);
+      return order.indexOf(q.correctIndex);
+    });
+    expect(new Set(displayedPositions).size).toBeGreaterThanOrEqual(2);
   });
 });
 

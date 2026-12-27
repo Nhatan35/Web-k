@@ -520,7 +520,7 @@ export function PracticePage({
             }`}
           >
             <Calculator className="w-3.5 h-3.5" />
-            Tính nhẩm mạng (CIDR · RTT · MTU)
+            Tính nhẩm mạng (CIDR · RTT · MTU · CDN)
           </button>
         </div>
       </div>
@@ -532,7 +532,7 @@ export function PracticePage({
             <span className="font-mono-ui text-xs font-bold text-[var(--ink-muted)]">
               SỰ CỐ {spotIdx + 1} / {SPOT_SCENARIOS.length}
             </span>
-            <div className="flex gap-1.5">
+            <div className="flex flex-wrap gap-1.5">
               {SPOT_SCENARIOS.map((s, i) => (
                 <button
                   key={s.id}

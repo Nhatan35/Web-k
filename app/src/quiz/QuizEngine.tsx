@@ -22,6 +22,27 @@ interface QuizEngineProps {
   onNavigateGlossary: (term: string) => void;
 }
 
+/**
+ * Deterministically permutes option display order per question ID so correct
+ * answers distribute evenly across A / B / C / D while preserving original
+ * option indices for grading & spaced repetition.
+ */
+export function getShuffledOptionOrder(questionId: string, count: number): number[] {
+  const order = Array.from({ length: count }, (_, i) => i);
+  let hash = 2166136261;
+  for (let i = 0; i < questionId.length; i++) {
+    hash ^= questionId.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  let seed = hash >>> 0;
+  for (let i = count - 1; i > 0; i--) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const j = seed % (i + 1);
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
+}
+
 export function gradeQuiz(
   questions: Lesson['quiz'],
   answers: Record<string, number>
@@ -130,14 +151,15 @@ export function QuizEngine({
               </div>
 
               <div className="space-y-2">
-                {q.options.map((opt, optIdx) => {
-                  const selected = chosen === optIdx;
+                {getShuffledOptionOrder(q.id, q.options.length).map((origIdx, displayIdx) => {
+                  const opt = q.options[origIdx];
+                  const selected = chosen === origIdx;
                   let styleClass =
                     'bg-[var(--bg-surface)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]';
                   if (submitted) {
-                    if (optIdx === q.correctIndex) {
+                    if (origIdx === q.correctIndex) {
                       styleClass = 'bg-[var(--accent-mint-soft)] border-emerald-600 font-medium';
-                    } else if (selected && optIdx !== q.correctIndex) {
+                    } else if (selected && origIdx !== q.correctIndex) {
                       styleClass = 'bg-[var(--accent-rose-soft)] border-rose-600';
                     }
                   } else if (selected) {
@@ -146,14 +168,14 @@ export function QuizEngine({
 
                   return (
                     <button
-                      key={optIdx}
+                      key={origIdx}
                       type="button"
                       disabled={submitted}
-                      onClick={() => setAnswers((prev) => ({ ...prev, [q.id]: optIdx }))}
+                      onClick={() => setAnswers((prev) => ({ ...prev, [q.id]: origIdx }))}
                       className={`w-full text-left px-3.5 py-2.5 rounded-lg border-[1.5px] text-xs sm:text-sm transition flex items-start gap-2.5 cursor-pointer disabled:cursor-default ${styleClass}`}
                     >
                       <span className="font-mono-ui font-bold text-xs mt-0.5 shrink-0">
-                        {String.fromCharCode(65 + optIdx)}.
+                        {String.fromCharCode(65 + displayIdx)}.
                       </span>
                       <span className="flex-1 text-[var(--ink-primary)]">
                         <RichText text={opt} interactive={false} />
@@ -174,9 +196,9 @@ export function QuizEngine({
                   }`}
                 >
                   {isCorrect ? (
-                    <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-700 mt-0.5" />
+                    <CheckCircle2 className="w-4 h-4 shrink-0 text-[var(--text-success)] mt-0.5" />
                   ) : (
-                    <XCircle className="w-4 h-4 shrink-0 text-rose-700 mt-0.5" />
+                    <XCircle className="w-4 h-4 shrink-0 text-[var(--text-danger)] mt-0.5" />
                   )}
                   <div className="text-[var(--ink-primary)]">
                     <strong>{isCorrect ? 'Chính xác! ' : 'Chưa đúng. '}</strong>

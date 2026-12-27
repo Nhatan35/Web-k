@@ -170,7 +170,7 @@ export function StepPanel({
               className="flex items-start gap-2 text-xs leading-relaxed text-[var(--ink-secondary)]"
             >
               {diagramCompleted ? (
-                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 mt-0.5" />
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-[var(--text-success)] mt-0.5" />
               ) : (
                 <Circle className="w-4 h-4 shrink-0 text-[var(--ink-muted)] mt-0.5" />
               )}
