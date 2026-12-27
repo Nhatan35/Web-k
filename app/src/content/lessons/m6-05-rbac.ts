@@ -328,6 +328,99 @@ CREATE POLICY orders_tenant_isolation ON orders
           'Chuẩn quản trị API Key của Stripe, GitHub và AWS gồm 5 chốt chặn bắt buộc: (1) **Gắn Prefix rõ ràng** (`vnshop_live_...`, `vnshop_test_...`) để phân biệt môi trường và giúp GitHub Secret Scanning tự phát hiện nếu lập trình viên lỡ push nhầm lên kho công khai; (2) **Sinh ngẫu nhiên ≥ 256 bit (32 byte)** và chỉ hiển thị 1 lần duy nhất lúc tạo; (3) **Lưu bản băm `SHA-256` + 4 ký tự cuối** trong DB (không dùng `Argon2id` vì API Key đã đủ 256-bit entropy và cần xác minh cực nhanh dưới 0.01 ms cho hàng nghìn request/giây); (4) **Gắn Scope tối thiểu + IP Allowlist + Rate Limit**; và (5) **Hỗ trợ tối thiểu 2 Key hoạt động song song** để xoay vòng định kỳ không downtime.',
         ],
       },
+      {
+        heading: '6. Hướng dẫn từng bước (Bước 1 → Bước 5): Ma trận Phân quyền Production, Duyệt 2 bước (Maker-Checker) & Checklist chống IDOR',
+        paragraphs: [
+          'Để phân quyền không bị vá víu chắp vá khi sản phẩm phình to, cả đội sản phẩm lẫn kỹ sư cần lập chung một **Ma trận Phân quyền chuẩn Production** trước khi bắt tay vào code. Dưới đây là quy trình 5 bước áp dụng ngay được cho mọi hệ thống ERP, Fintech, E-commerce hay SaaS:',
+          '**Bước 1 — Liệt kê đủ Tài nguyên & Hành động (`Resource × Action`):** Đừng chỉ ghi chung chung "Quản lý đơn hàng"! Hãy bóc tách rõ từng hành động: `read`, `create`, `update`, `delete`, `approve` và **đặc biệt là `export`** (nút xuất Excel/CSV là nơi rò rỉ dữ liệu nội bộ nhiều nhất nhưng hay bị bỏ sót khỏi đặc tả).',
+          '**Bước 2 — Khóa chặt Phạm vi Dữ liệu (`Data Scope`):** Cùng quyền `orders:read`, nhưng phạm vi xem phải tách rạch ròi theo 4 tầng: **`Own`** (chỉ hồ sơ do mình tạo), **`Branch`** (chỉ thuộc chi nhánh mình quản lý), **`Tenant`** (toàn bộ gian hàng/công ty của mình) và **`Global`** (quản trị nền tảng có ghi Audit Log bắt buộc).',
+          '**Bước 3 — Áp dụng Duyệt 2 bước (`Maker ≠ Checker` / Separation of Duties):** Với mọi thao tác rủi ro cao như hoàn tiền, giải ngân, đổi tài khoản nhận tiền hay nâng quyền Admin, bắt buộc tách 2 người: **Maker** (tạo lệnh `PENDING`) và **Checker** (phê duyệt). Backend phải kiểm tra cứng `request.createdBy !== currentUser.id` ngay trong cùng Transaction!',
+          '**Bước 4 & 5 — Chốt Anti-IDOR mọi Endpoint & Ghi Audit Trail bất biến:** Trước khi merge PR, kiểm tra mọi endpoint (kể cả Export/PDF/Webhook) đều ép `WHERE id = $1 AND tenant_id = $2` từ Token tin cậy. Đồng thời ghi **Audit Log bất biến (append-only)** đủ 6 trường: `who`, `what`, `before`, `after`, `ip`, `trace_id` để truy vết 100% khi có sự cố.',
+        ],
+        table: {
+          headers: ['Vai trò (Role)', 'Tài nguyên (Resource)', 'Hành động được phép (Action)', 'Phạm vi dữ liệu (Data Scope)', 'Quy tắc đặc biệt & Audit'],
+          rows: [
+            [
+              '**Nhân viên bán hàng** (`sales`)',
+              'Đơn hàng (`orders`)',
+              '`read`, `create`, `update` (khi nháp)',
+              '**`Own`** (chỉ đơn do mình tạo)',
+              'Cấm `export`, cấm `approve`; khóa `WHERE created_by = req.auth.userId`.',
+            ],
+            [
+              '**Kế toán chi nhánh** (`accountant`)',
+              'Phiếu chi / Hoàn tiền (`payouts`)',
+              '`read`, `create` (lập lệnh), `export`',
+              '**`Branch`** (đúng `branch_id`)',
+              'Đóng vai **Maker** lập phiếu `PENDING`; mọi lượt `export` ghi Audit Log.',
+            ],
+            [
+              '**Kế toán trưởng** (`chief_acc`)',
+              'Phiếu chi / Hoàn tiền (`payouts`)',
+              '`read`, `approve`, `reject`',
+              '**`Tenant`** (toàn công ty)',
+              'Đóng vai **Checker**: bắt buộc **`created_by ≠ current_user_id`** + OTP nếu > 50 triệu.',
+            ],
+            [
+              '**Chủ doanh nghiệp** (`tenant_owner`)',
+              'Người dùng & Phân quyền (`roles`)',
+              '`read`, `create`, `update`, `delete`',
+              '**`Tenant`** (cô lập bằng RLS)',
+              'Thay đổi quyền phải tăng `permission_version` + ghi `before`/`after` Audit Log.',
+            ],
+            [
+              '**Quản trị nền tảng** (`platform_ops`)',
+              'Cấu hình & Hỗ trợ (`tenants`)',
+              '`read` (hạn chế), `update` (có ticket)',
+              '**`Global`** (xuyên Tenant)',
+              'Bắt buộc cấp quyền tạm theo Ticket + ghi Audit Log bất biến không thể sửa/xóa.',
+            ],
+          ],
+        },
+        code: {
+          language: 'typescript',
+          caption: 'Quy tắc Duyệt 2 bước (Maker != Checker) + Chống IDOR + Ghi Audit Trail bất biến chuẩn Production',
+          content: `// Bước 3 + 4 + 5: Duyệt lệnh hoàn tiền / giải ngân trong cùng 1 Database Transaction
+app.post('/api/payouts/:id/approve', requireLogin, requirePermission('payouts:approve'), async (req, res) => {
+  await db.transaction(async (tx) => {
+    // 1) Anti-IDOR: Khóa cứng tenant_id từ Token tin cậy + khóa dòng FOR UPDATE tránh duyệt đúp!
+    const payout = await tx.queryOne(
+      'SELECT * FROM payouts WHERE id = $1 AND tenant_id = $2 FOR UPDATE',
+      [req.params.id, req.auth.tenantId]
+    );
+    if (!payout) throw new HttpError(404, 'PAYOUT_NOT_FOUND');
+    if (payout.status !== 'PENDING') throw new HttpError(409, 'ALREADY_PROCESSED');
+
+    // 2) Separation of Duties (Maker != Checker): Cấm tự duyệt lệnh do chính mình tạo!
+    if (payout.created_by === req.auth.userId) {
+      throw new HttpError(403, 'MAKER_CANNOT_BE_CHECKER');
+    }
+
+    const beforeState = { status: payout.status, approved_by: payout.approved_by };
+    const afterState  = { status: 'APPROVED', approved_by: req.auth.userId };
+
+    await tx.execute(
+      'UPDATE payouts SET status = $1, approved_by = $2, approved_at = now() WHERE id = $3 AND tenant_id = $4',
+      ['APPROVED', req.auth.userId, payout.id, req.auth.tenantId]
+    );
+
+    // 3) Immutable Audit Trail (bảng append-only, DB user ứng dụng chỉ có quyền INSERT + SELECT):
+    await tx.insert('audit_logs', {
+      who:      req.auth.userId,        // Ai thực hiện?
+      tenant:   req.auth.tenantId,      // Thuộc công ty nào?
+      what:     'payouts:approve',      // Hành động gì trên tài nguyên nào?
+      target:   payout.id,
+      before:   beforeState,            // Trạng thái trước khi đổi
+      after:    afterState,             // Trạng thái sau khi đổi
+      ip:       req.ip,                 // Địa chỉ IP nguồn
+      trace_id: req.headers['x-trace-id'], // Mã truy vết liên kết toàn bộ log hệ thống
+    });
+  });
+
+  return res.json({ status: 'APPROVED' });
+});`,
+        },
+      },
     ],
     edgeCases: [
       {

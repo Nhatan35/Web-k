@@ -331,6 +331,77 @@ async function runBookingSaga(sagaId: string, steps: SagaStep[]) {
 }`,
         },
       },
+      {
+        heading: '6. Thực hành từng bước: Thiết kế State Machine & Ma trận Bù trừ cho luồng 4 bước',
+        paragraphs: [
+          'Trước khi viết một dòng code cho quy trình đặt hàng đa dịch vụ, cả đội cần chốt chung một bản **State Machine & Ma trận Bù trừ**. Tài liệu này trả lời dứt khoát 1 câu hỏi sống còn: *"Nếu quy trình gãy ở đúng bước X, hệ thống phải hoàn tác cái gì, thử lại bao nhiêu lần và báo gì cho khách?"*',
+          '**Bước 1 — Chốt luồng thuận 4 bước & đánh dấu Pivot:** Ta mô hình hóa đơn thương mại điện tử gồm: **T1** Tạo đơn `PENDING` (`Order`) → **T2** Giữ tồn kho `RESERVED` (`Inventory`) → **T3** Trừ tiền `PAID` (`Payment` — **Điểm bản lề Pivot**) → **T4** Tạo vận đơn `SHIPPING` (`Shipping` — **Bước Retriable**).',
+          '**Bước 2 — Quy định đường quay đầu cho các bước trước Pivot:** Lỗi ở **Bước 1** chưa giữ tài nguyên nào nên chỉ đóng đơn `FAILED`. Lỗi ở **Bước 2** (hết hàng) chỉ cần chạy bù trừ **C1** hủy đơn. Lỗi ở **Bước 3 (Pivot — thẻ từ chối)** bắt buộc chạy ngược **LIFO**: nhả kho **C2** trước rồi mới hủy đơn **C1**.',
+          '**Bước 3 — Xử lý đặc biệt khi lỗi ở Bước 4 (Sau Pivot):** Lúc này khách **đã bị trừ tiền thật (`PAID`)**! Nếu API hãng vận chuyển lỗi `503`, tuyệt đối **KHÔNG vội hủy đơn hay hoàn tiền ngay**. Hệ thống giữ trạng thái `PAID_SHIPPING_RETRY`, chạy **Retry Exponential Backoff** bền bỉ tới khi tạo được vận đơn hoặc chạm ngưỡng SLA mới chuyển CSKH.',
+          '**Bước 4 — Gắn Retry Policy, Idempotency & Thông báo khách:** Mọi lệnh thuận và bù trừ đều dùng khóa `{orderId}:{stepName}` để retry an toàn tuyệt đối. Mỗi trạng thái cuối phải gắn sẵn thông báo trung thực cho khách, tránh câu *"Lỗi hệ thống"* chung chung gây hoang mang khi tiền đã bị trừ.',
+        ],
+        table: {
+          headers: ['Bước lỗi (Step)', 'Hành động thuận & Kịch bản lỗi', 'Hành động bù trừ (Rollback LIFO)', 'Chính sách Retry & SLA', 'Thông báo cuối cho khách'],
+          rows: [
+            [
+              '**Bước 1: Tạo đơn** (`Order → PENDING`)',
+              'Forward: `CreateOrder(PENDING)` · Lỗi: Sai địa chỉ, mã giảm giá hết hạn, DB timeout',
+              '**Không cần bù trừ** (chưa giữ kho hay trừ tiền); đánh dấu `FAILED` nếu đã ghi nháp',
+              'Lỗi `400/422`: không retry. Lỗi DB tạm thời: retry tối đa 2 lần (Backoff)',
+              '*"Không thể tạo đơn (mã giảm giá đã hết hạn). Bạn chưa bị trừ tiền, vui lòng kiểm tra lại giỏ hàng."*',
+            ],
+            [
+              '**Bước 2: Giữ kho** (`Inventory → RESERVED`)',
+              'Forward: `ReserveStock(orderId)` · Lỗi: Hết tồn kho (`OUT_OF_STOCK`) hoặc Inventory `503`',
+              'Chạy **C1**: `CancelOrder(orderId)` chuyển đơn `PENDING → CANCELLED` (Idempotent)',
+              'Lỗi `OUT_OF_STOCK`: không retry, hủy ngay. Lỗi `503`: retry 3 lần trong 5s rồi chạy C1',
+              '*"Rất tiếc sản phẩm vừa hết hàng trong kho. Đơn đã tự hủy và bạn chưa bị trừ tiền."*',
+            ],
+            [
+              '**Bước 3: Trừ tiền** (`Payment → PAID` **[Pivot]**)',
+              'Forward: `ChargeCard(orderId)` · Lỗi: Thẻ không đủ hạn mức, sai OTP, ngân hàng từ chối',
+              'Chạy ngược **LIFO**: **C2** `ReleaseStock` (nhả kho `RESERVED → AVAILABLE`) → **C1** `CancelOrder` (`ABORTED`)',
+              'Lỗi nghiệp vụ thẻ: không retry. **C2 & C1**: retry bền bỉ với Backoff + Alert Ops nếu kẹt > 15 phút',
+              '*"Thanh toán chưa thành công (thẻ không đủ số dư). Vui lòng chọn phương thức thanh toán khác."*',
+            ],
+            [
+              '**Bước 4: Vận đơn** (`Shipping → SHIPPING` **[Retriable]**)',
+              'Forward: `CreateShipment(orderId)` · Lỗi: API đối tác vận chuyển `503`, timeout, sai mã bưu cục',
+              '**KHÔNG tự rollback tiền ngay!** Chuyển `PAID_SHIPPING_RETRY`; chỉ `Refund → C2 → C1` khi CSKH/SLA chốt hủy',
+              'Retry bền bỉ (1m → 5m → 30m → 2h, tối đa 24h) + tạo ticket Ops sau 30 phút lỗi liên tiếp',
+              '*"Đơn hàng đã thanh toán thành công! Chúng tôi đang tạo mã vận đơn và sẽ gửi thông báo sớm nhất."*',
+            ],
+          ],
+        },
+        code: {
+          language: 'text',
+          caption: 'Biểu đồ State Machine 4 bước: Luồng thuận (Happy Path), Bù trừ LIFO và Retry sau Pivot',
+          content: `[INIT]
+  |
+  v  T1: CreateOrder (Order Service)
+[PENDING] ---------(Loi Step 1: Validation/Voucher)---------> [FAILED] (Khong can bu tru)
+  |
+  v  T2: ReserveStock (Inventory Service - Semantic Lock)
+[RESERVED] --------(Loi Step 2: OUT_OF_STOCK)---------------> [C1: CancelOrder] -> [CANCELLED]
+  |
+  v  T3: ChargeCard (Payment Service)  <=== PIVOT TRANSACTION (Diem khong quay dau!)
+  |
+  +--(Loi Step 3: The tu choi)--> [COMPENSATING]
+  |                                  |--> C2: ReleaseStock (Idempotent + Retry)
+  |                                  +--> C1: CancelOrder  (Idempotent + Retry) -> [ABORTED]
+  |
+  v  (T3 Thanh cong: Khach DA BI TRU TIEN!)
+[PAID]
+  |
+  v  T4: CreateShipment (Shipping Service - Retriable Step)
+  |
+  +--(Loi Step 4: Hang ship 503/Timeout)--> [PAID_SHIPPING_RETRY]
+  |                                            |--(Retry 1m->5m->30m OK)--> [SHIPPING]
+  |                                            +--(Qua SLA 24h / CSKH huy)-> [REFUNDING] -> C2 -> C1 -> [REFUNDED]
+  v
+[SHIPPING] --> [COMPLETED]`,
+        },
+      },
     ],
     edgeCases: [
       {
@@ -356,6 +427,12 @@ async function runBookingSaga(sagaId: string, steps: SagaStep[]) {
         scenario: 'Orchestrator gửi lệnh trừ tiền sang cổng thanh toán đối tác rồi chờ Webhook báo về, nhưng Webhook bị Firewall chặn hoặc rớt mạng mất tích!',
         impact: 'Đơn `#77` nằm kẹt ở trạng thái `WAITING_PAYMENT` suốt 2 ngày: khách không biết đã mất tiền chưa, còn vé máy bay và phòng khách sạn bị khóa cứng!',
         mitigation: 'Gắn **Step Timeout** (VD: 5 phút) cho mọi bước bất đồng bộ: hết thời gian chờ, Orchestrator tự động gọi API **Active Reconciliation (`GET /payments/{sagaId}`)** hỏi lại trạng thái thật từ cổng thanh toán trước khi quyết định đi tiếp hay bù trừ!',
+      },
+      {
+        title: 'Tự động hủy đơn & hoàn tiền vội vàng khi bước sau Pivot (Tạo vận đơn) chỉ lỗi mạng 10 giây',
+        scenario: 'Khách vừa thanh toán thành công 2.000.000đ ở Bước 3 (Pivot). Sang Bước 4, API đối tác giao hàng bị lỗi `503` đúng 10 giây nhưng lập trình viên lại gắn hàm bù trừ `Refund` tự động cho cả Bước 4!',
+        impact: 'Hệ thống lập tức hủy đơn và hoàn tiền gây mất doanh thu oan, tốn phí giao dịch ngân hàng và làm khách hàng bực bội vì phải đặt lại từ đầu.',
+        mitigation: 'Mọi bước nằm **sau Pivot** (như tạo vận đơn, gửi email, cộng điểm) phải thuộc nhóm **Retriable**: giữ trạng thái `PAID_SHIPPING_RETRY` và chạy retry bền bỉ với Backoff; chỉ leo thang CSKH/hoàn tiền khi vượt ngưỡng SLA nghiệp vụ!',
       },
     ],
     juniorVsSenior: [

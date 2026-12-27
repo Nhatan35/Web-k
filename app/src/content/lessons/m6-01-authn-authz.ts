@@ -317,6 +317,81 @@ export const m6_01_authn_authz: Lesson = {
           'Để chặn đứng các đòn tấn công này, một cổng AuthN đạt chuẩn sản xuất kết hợp 4 lớp phòng thủ: (1) **Rate Limiting đa chiều** (theo cả IP, theo tài khoản đích và theo tổ hợp IP+tài khoản với thuật toán backoff tăng dần); (2) **Kiểm tra mật khẩu từng bị lộ (Breached Password Check)** theo khuyến nghị NIST SP 800-63B (ví dụ API k-Anonymity của Have I Been Pwned); (3) **Xác thực đa yếu tố (MFA)** như TOTP (Google Authenticator) và ưu tiên nhất hiện nay là **Passkey / WebAuthn** (khóa mật mã phần cứng gắn vân tay/FaceID, chống lừa đảo Phishing 100%); (4) **Ghi log kiểm toán (Audit Log)** mọi lần đăng nhập thất bại và thay đổi quyền hạn, tuyệt đối **KHÔNG BAO GIỜ ghi mật khẩu vào file log**.',
         ],
       },
+      {
+        heading: '5. Hướng dẫn từng bước: Đặc tả trọn vòng đời tài khoản & 6 luồng ngoại lệ an toàn',
+        paragraphs: [
+          'Trong dự án thực tế, phần lớn lỗ hổng bảo mật và lỗi trải nghiệm (UX) không nằm ở nút đăng nhập thành công mà nằm ở các **luồng ngoại lệ của vòng đời tài khoản**. Trước khi viết code hay kiểm thử, toàn đội cần chốt rõ 5 bước đặc tả từ lúc tạo tài khoản đến khi thu hồi phiên ngay lập tức:',
+          '**Bước 1 (Đăng ký & Xác minh):** Chuẩn hóa email về chữ thường (`trim().toLowerCase()`), kiểm tra độ dài mật khẩu ≥ 12 ký tự và chặn mật khẩu từng lộ. Nếu email đã tồn tại, tránh báo *"Email đã đăng ký"* trên các hệ thống nhạy cảm; thay vào đó gửi email hướng dẫn đăng nhập hoặc khôi phục để chống lộ danh sách khách hàng.',
+          '**Bước 2 (Đăng nhập sai 5 lần → Khóa tạm + Cảnh báo):** Đếm số lần sai trong cửa sổ 15 phút (Redis) theo từng tài khoản và IP. Chạm ngưỡng 5 lần thì khóa tạm 15 phút (hoặc bật CAPTCHA) kèm gửi email cảnh báo chủ tài khoản; **tuyệt đối không khóa vĩnh viễn** để tránh kẻ xấu cố tình nhập sai nhằm khóa sạch tài khoản khách hàng (Account Lockout DoS).',
+          '**Bước 3 (Quên mật khẩu không lộ tài khoản):** Khi khách nhập email đặt lại mật khẩu, API luôn trả **`200 OK`** cùng câu thông báo trung tính bất kể email có tồn tại hay không. Sinh mã reset ngẫu nhiên 256-bit, chỉ lưu bản băm `SHA-256` vào DB với thời hạn 15 phút và đánh dấu đã dùng ngay sau 1 lần kích hoạt.',
+          '**Bước 4 & 5 (Đổi mật khẩu & Admin khóa tài khoản ngay lập tức):** Ngay khi người dùng đổi mật khẩu thành công, tăng bộ đếm `token_version` trong DB/Redis để **thu hồi toàn bộ phiên đăng nhập trên các thiết bị khác**. Tương tự, khi Admin khóa tài khoản (`status = LOCKED`), hệ thống phải xóa toàn bộ Session/Refresh Token trong Redis và chặn ngay ở middleware AuthN — không được chờ JWT cũ tự hết hạn!',
+        ],
+        table: {
+          headers: ['Luồng vòng đời tài khoản', 'Quy tắc bảo mật bắt buộc (Backend)', 'Thông điệp UX an toàn (Frontend)'],
+          rows: [
+            [
+              '**1. Đăng ký tài khoản mới**',
+              'Chuẩn hóa email, băm `Argon2id` + Salt, mật khẩu ≥ 12 ký tự, gửi link/OTP xác minh hạn 15 phút.',
+              '*"Vui lòng kiểm tra hộp thư để hoàn tất xác minh tài khoản của bạn."*',
+            ],
+            [
+              '**2. Đăng nhập sai (lần 1–4)**',
+              'Tăng bộ đếm Redis (`TTL 15 phút`), chạy dummy hash nếu email không tồn tại để chống Timing Attack.',
+              '*"Email hoặc mật khẩu chưa chính xác. Vui lòng thử lại."*',
+            ],
+            [
+              '**3. Đăng nhập sai 5 lần liên tiếp**',
+              'Đặt `locked_until = now + 15m`, trả `429 Too Many Requests`, gửi email cảnh báo kèm IP/thiết bị thử sai.',
+              '*"Tài khoản tạm khóa 15 phút để bảo vệ an toàn. Vui lòng thử lại sau hoặc đặt lại mật khẩu."*',
+            ],
+            [
+              '**4. Quên mật khẩu (Forgot Password)**',
+              'Không kiểm tra lộ email; tạo token 256-bit, lưu `SHA-256(token)` hạn 15 phút, dùng đúng 1 lần; rate limit 3 lần/giờ.',
+              '*"Nếu email hợp lệ, chúng tôi đã gửi hướng dẫn đặt lại mật khẩu trong ít phút."*',
+            ],
+            [
+              '**5. Đổi mật khẩu thành công**',
+              'Yêu cầu nhập lại mật khẩu cũ, tăng `token_version = token_version + 1`, xóa mọi phiên/Refresh Token ở thiết bị khác, gửi email thông báo.',
+              '*"Đổi mật khẩu thành công. Tất cả các thiết bị khác đã được đăng xuất tự động."*',
+            ],
+            [
+              '**6. Admin khóa / Vô hiệu hóa tài khoản**',
+              'Cập nhật `status = LOCKED`, xóa sạch Session trong Redis + đẩy `user_id` vào danh sách thu hồi tức thì; ghi Audit Log người khóa và lý do.',
+              '*"Tài khoản của bạn đã tạm ngưng hoạt động. Vui lòng liên hệ bộ phận hỗ trợ."*',
+            ],
+          ],
+        },
+        code: {
+          language: 'text',
+          caption: 'Luồng trạng thái Khóa tạm (Account Lockout) & Thu hồi phiên tức thì (Session Revocation)',
+          content: `[LUỒNG 1: ĐĂNG NHẬP SAI 5 LẦN -> KHÓA TẠM CHỐNG BRUTE-FORCE]
+POST /api/login (email, password)
+  ├─ 1) Kiểm tra Redis: lock:user:{email} còn hạn?
+  │     └─ CÓ -> Trả 429 Too Many Requests + Retry-After: 900s (KHÔNG băm Argon2id!)
+  ├─ 2) Kiểm tra users.status === 'ACTIVE'?
+  │     └─ LOCKED -> Trả 403 ACCOUNT_LOCKED (Chặn ngay lập tức!)
+  ├─ 3) Xác minh Argon2id (hoặc dummy hash nếu không tìm thấy email)
+  │     ├─ KHỚP -> Xóa bộ đếm fail:user:{email} -> Tạo phiên mới -> 200 OK
+  │     └─ SAI  -> INCR fail:user:{email} (EXPIRE 900s)
+  │           ├─ count < 5  -> Trả 401 "Email hoặc mật khẩu chưa chính xác"
+  │           └─ count >= 5 -> SET lock:user:{email} EX 900
+  │                         -> Gửi email cảnh báo + Ghi Audit Log -> Trả 429
+
+[LUỒNG 2: ĐỔI MẬT KHẨU / ADMIN KHÓA -> ĐÁ VĂNG MỌI THIẾT BỊ NGAY LẬP TỨC]
+Thao tác nhạy cảm xảy ra:
+  ├─ Đổi mật khẩu:  UPDATE users SET password_hash = $1, token_version = token_version + 1
+  │                 DELETE FROM refresh_tokens WHERE user_id = $2 AND session_id != $current
+  │                 SET redis["tv:" + user_id] = new_token_version
+  │
+  └─ Admin khóa:    UPDATE users SET status = 'LOCKED', token_version = token_version + 1
+                    DELETE FROM sessions WHERE user_id = $1 (xóa sạch 100% thiết bị)
+                    SET redis["revoked:" + user_id] = "LOCKED" (TTL >= max JWT exp)
+
+Mọi API Request sau đó qua AuthN Middleware:
+  -> Kiểm tra redis["revoked:" + user_id] VÀ jwt.tv === redis["tv:" + user_id]
+  -> Sai lệch hoặc bị khóa -> Trả 401/403 NGAY TỨC THÌ (0 giây độ trễ)!`,
+        },
+      },
     ],
     edgeCases: [
       {

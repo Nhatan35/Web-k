@@ -394,6 +394,72 @@ COMMIT;`,
           'Đây là lúc cần hai cơ chế bảo vệ ở cấp hệ thống: **Retry Budget** (Google SRE khuyến nghị giới hạn tổng số request retry trong 1 phút không vượt quá **10%** tổng số request thông thường; nếu vượt ngưỡng thì tạm dừng retry) và **Circuit Breaker** (theo dõi tỷ lệ lỗi của upstream: bình thường ở trạng thái `CLOSED`, khi lỗi vượt 50% trong 20 request gần nhất thì bật sang `OPEN` để trả lỗi nhanh `503` trong 30 giây mà không gọi vào server đang chết, sau 30 giây thử thả 1–2 request thăm dò ở trạng thái `HALF-OPEN` để quyết định mở lại).',
         ],
       },
+      {
+        heading: '6. Thực hành từng bước: Viết bảng Đặc tả Timeout, Retry & Trạng thái Bất định (Unknown-State Spec)',
+        paragraphs: [
+          'Trong sản phẩm tài chính hoặc thương mại điện tử thật, bạn không thể áp cùng một thông số Timeout và Retry cho mọi API. Cả đội phát triển và vận hành cần chốt một **Bảng Đặc tả Timeout, Retry & Unknown-State** theo đúng 4 bước chuẩn dưới đây trước khi đưa tính năng lên Production.',
+          '**Bước 1 — Phân loại toàn bộ API vào 3 nhóm rủi ro:** **(a) Read** (xem sản phẩm, tra số dư — đọc lại vô hại); **(b) Safe-Write** (cập nhật hồ sơ, thêm giỏ hàng, `PUT` có thể ghi đè an toàn); và **(c) Critical-Money** (trừ tiền thẻ, chuyển khoản, xuất voucher — tuyệt đối không được phép thực thi 2 lần).',
+          '**Bước 2 — Chốt bộ thông số cứng theo từng nhóm:** Đặt `Connect Timeout` ngắn (1–2s) cho tất cả, còn `Read Timeout` tính theo `p99 × 2.5` (Read: 2s, Safe-Write: 4s, Critical-Money gọi ngân hàng: 10–15s). Mọi vòng lặp retry đều giới hạn số lần và dùng **Exponential Backoff + Full Jitter**.',
+          '**Bước 3 — Bắt buộc có trạng thái trung gian `UNKNOWN / PROCESSING`:** Khi gọi ngân hàng bị Read Timeout ở giây 15, **TUYỆT ĐỐI KHÔNG lập tức đánh dấu `FAILED` rồi hoàn tiền ngay!** Nếu ngân hàng thực tế đã trừ tiền ở giây 15.2, bạn sẽ bị tổn thất kép (**Double Loss**). Phải chuyển sang `UNKNOWN` và chạy `QueryStatus` hỏi lại kết quả cuối!',
+          '**Bước 4 — Khóa chặt TTL của `Idempotency-Key` & Luật lệch tham số `422`:** Quy định rõ thời hạn lưu khóa (chuẩn ngành **24 giờ** cho thanh toán) kèm `request_hash` (SHA-256 của payload). Nếu Client gửi trùng `Idempotency-Key` nhưng sửa số tiền hay tài khoản nhận, Server lập tức chặn bằng mã **`422 Unprocessable Entity`**.',
+        ],
+        table: {
+          headers: ['Nhóm tác vụ (Operation)', 'Connect / Read Timeout', 'Max Retries & Backoff + Jitter', 'Quy tắc Idempotency & TTL', 'Xử lý khi Timeout (Unknown-State)'],
+          rows: [
+            [
+              '**1. Read** (`GET /products`, `GET /balance`)',
+              'Connect: **1s** · Read: **2s** · Total: **5s**',
+              'Tối đa **3 lần** · Base `200ms`, Cap `2s` + Full Jitter (chỉ lỗi `408/502/503/504`)',
+              'Không bắt buộc `Idempotency-Key` (`GET` vốn an toàn, không làm đổi dữ liệu)',
+              'Hiển thị dữ liệu cache cũ hoặc nút *"Thử tải lại"*; không tác động số dư',
+            ],
+            [
+              '**2. Safe-Write** (`PUT /profile`, `POST /cart`)',
+              'Connect: **1.5s** · Read: **4s** · Total: **10s**',
+              'Tối đa **2 lần** · Base `300ms`, Cap `3s` + Full Jitter (tôn trọng `Retry-After`)',
+              'Khuyến nghị `Idempotency-Key` (**TTL 1–6h**) + check `request_hash` → lệch trả **`422`**',
+              'Báo lỗi mềm trên UI cho phép khách bấm lưu lại; không treo khóa lâu dài',
+            ],
+            [
+              '**3. Critical-Money** (`POST /transfers`, `POST /charges`)',
+              'Connect: **2s** · Read: **10–15s** · Total: **25s**',
+              'Tối đa **2 lần** với **cùng `Idempotency-Key`** (cấm retry mù khi thiếu key!)',
+              '**BẮT BUỘC** `Idempotency-Key` (**TTL 24h**) + SQL `UNIQUE` + `request_hash` → lệch trả **`422`**, đang chạy trả **`409`**',
+              '**BẮT BUỘC chuyển `UNKNOWN / PROCESSING`** (KHÔNG đánh `FAILED`!). UI hiện *"Đang xác minh"* & chạy `QueryStatus`',
+            ],
+            [
+              '**4. Status Query** (`GET /partner/tx/{idemKey}`)',
+              'Connect: **2s** · Read: **5s** · Chu kỳ: **30s → 2m → 5m → 15m**',
+              'Worker nền retry bền bỉ cho tới khi ngân hàng trả trạng thái cuối (`PAID` / `FAILED`)',
+              'Tra cứu theo đúng `partner_tx_id` ánh xạ 1–1 từ `Idempotency-Key` ban đầu',
+              'Quá 60 phút vẫn `UNKNOWN` → giữ nguyên khóa, đẩy sang **Manual Ops Queue** (tuyệt đối không hoàn tiền mù!)',
+            ],
+          ],
+        },
+        code: {
+          language: 'text',
+          caption: 'Luồng xử lý trạng thái bất định chống Double Loss: PENDING → UNKNOWN → QueryStatus → PAID / FAILED',
+          content: `[1] Client gui POST /transfers (Header: Idempotency-Key: k_881, TTL=24h, SHA-256 hash)
+         |
+         +--(Trung k_881 nhung khac so tien/nguoi nhan)--> 422 Unprocessable Entity (CHAN NGAY!)
+         +--(Trung k_881 dang xu ly song song)-----------> 409 Conflict (Retry-After: 1s)
+         |
+         v
+   [ PENDING ] ----(Bank tra 200 OK: Thanh cong)-------> [ PAID ]   (Chot bien lai, tra 200 OK!)
+         |     ----(Bank tu choi ro rang: Het tien)----> [ FAILED ] (Nha khoa an toan!)
+         |
+         |  (Read Timeout 15s / Mat ket noi TCP -> VUNG MU BAT DINH!)
+         v
+ [ UNKNOWN / PROCESSING ]  <== CAM TUYET DOI danh FAILED hay hoan tien tu dong tai day!
+         |                     UI bao khach: "Giao dich dang duoc ngan hang xac minh..."
+         |
+         +--> Worker nen goi QueryStatus(k_881) theo lich [30s -> 2m -> 5m -> 15m]
+                   |
+                   +--(Bank: SUCCESS)-------------> [ PAID ]    (Chot don, KHONG hoan tien!)
+                   +--(Bank: NOT_FOUND / FAILED)--> [ FAILED ]  (Chac chan chua tru -> Nha tien!)
+                   +--(Bank: STILL_PENDING)-------> [ UNKNOWN ] (Tiep tuc hoi; > 60m -> Ops Alert!)`,
+        },
+      },
     ],
     edgeCases: [
       {
@@ -419,6 +485,12 @@ COMMIT;`,
         scenario: 'Hệ thống lưu mãi mãi toàn bộ `idempotency_keys` kèm `response_body` JSON suốt nhiều năm mà không dọn dẹp.',
         impact: 'Index `PRIMARY KEY` tràn RAM của PostgreSQL/MySQL, làm chậm tốc độ `INSERT` cho mọi giao dịch thanh toán thật.',
         mitigation: 'Đặt chính sách **TTL rõ ràng** (thường 24 giờ đến 7 ngày theo quy định nghiệp vụ), phân vùng bảng theo ngày (`PARTITION BY RANGE (created_at)`) để `DROP PARTITION` trong tích tắc mà không gây lock bảng.',
+      },
+      {
+        title: 'Đánh dấu `FAILED` và tự hoàn tiền ngay khi API Ngân hàng bị Read Timeout (Thảm họa Double Loss)',
+        scenario: 'Client gọi rút 10.000.000đ về tài khoản ngân hàng. Ngân hàng xử lý chậm 16 giây nên Payment Service bị Read Timeout ở giây 15 và lập tức đánh dấu `FAILED`, cộng trả lại 10.000.000đ vào ví cho khách!',
+        impact: 'Đúng 1 giây sau ngân hàng hoàn tất chuyển khoản 10.000.000đ ra tài khoản thật của khách — khách vừa nhận 10 triệu ở ngân hàng vừa còn nguyên 10 triệu trong ví, doanh nghiệp mất trắng 10 triệu!',
+        mitigation: 'Mọi lệnh tiền bị Timeout phải chuyển sang trạng thái trung gian **`UNKNOWN / PROCESSING`** (giữ nguyên khóa tiền). Chỉ được hoàn tiền khi API **`QueryStatus`** hoặc đối soát ngân hàng xác nhận chắc chắn 100% giao dịch `FAILED` / `NOT_FOUND`.',
       },
     ],
     juniorVsSenior: [

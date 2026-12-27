@@ -283,6 +283,70 @@ Connection: keep-alive
           'Đánh đổi nhỏ duy nhất là mỗi request phải gửi kèm thêm vài chục đến vài trăm byte header nhận diện — cái giá quá rẻ so với khả năng phục vụ hàng chục triệu người dùng đồng thời!',
         ],
       },
+      {
+        heading: '5. Quy trình 5 bước đọc & kiểm tra (Audit) một bản tin API Production thực chiến',
+        paragraphs: [
+          'Khi đọc tài liệu Swagger/OpenAPI, kiểm thử trên Postman hoặc mở tab Network của Chrome DevTools để bắt lỗi production, đừng nhìn lướt hỗn loạn. Hãy áp dụng quy trình 5 bước tuần tự dưới đây trên một giao dịch thật (`POST /v1/orders`) để rà soát trọn vẹn từ vỏ phong bì đến ruột dữ liệu.',
+          '**Bước 1 — Kiểm tra URL & Method:** Xác nhận gọi đúng môi trường (`api.shop.vn` thay vì `staging`), đúng phiên bản (`/v1/orders`) và đúng Method (`POST`). **Bước 2 — Kiểm tra Headers cốt lõi:** Soi đủ `Authorization: Bearer ...`, `Content-Type: application/json; charset=utf-8` và `Idempotency-Key` cho thao tác ghi.',
+          '**Bước 3 — Kiểm tra Request Body & kiểu dữ liệu:** Đối chiếu từng trường bắt buộc (required) và kiểu JSON: số tiền phải là số nguyên (`250000` VND, tránh float hay chuỗi `"250000"`), số lượng ≥ 1, và thời gian chuẩn **ISO-8601 UTC** (`2026-12-23T08:15:00Z`) để không lệch múi giờ.',
+          '**Bước 4 — Đối chiếu Response Status & Schema:** Xác nhận tạo mới trả đúng `201 Created` (kèm header `Location`) và JSON trả về đủ trường cam kết (`orderId`, `status`, `createdAt`). **Bước 5 — Ghi nhận `X-Request-Id`:** Sao chép mã truy vết này từ Response Headers vào báo cáo lỗi để tra log server trong vài giây.',
+        ],
+        table: {
+          headers: ['Bước kiểm tra', 'Vị trí cần soi', 'Tiêu chí đạt chuẩn (Pass)', 'Lỗi phổ biến ngoài thực tế'],
+          rows: [
+            ['**Bước 1: URL + Method**', 'Request Line & `Host`', 'Đúng tên miền môi trường, đúng prefix `/v1/...`, đúng động từ `POST`', 'Gọi nhầm URL staging lên production; thiếu dấu `/` hoặc gửi nhầm `GET` thay vì `POST`.'],
+            ['**Bước 2: Headers cốt lõi**', 'Request Headers', 'Có `Authorization`, `Content-Type: application/json; charset=utf-8` và `Idempotency-Key`', 'Quên `Content-Type` làm `req.body` rỗng; gửi token hết hạn; thiếu `Idempotency-Key` gây tạo trùng đơn.'],
+            ['**Bước 3: Request Body**', 'Payload JSON gửi đi', 'Đủ trường bắt buộc; tiền là số nguyên VND (`250000`); thời gian chuẩn ISO-8601 UTC (`...Z`)', 'Gửi tiền dạng chuỗi `"250000"` hoặc float `19.99` lệch làm tròn; gửi ngày `23/12/2026` thiếu múi giờ.'],
+            ['**Bước 4: Response & Schema**', 'Status Line + Response Body', 'Đúng mã `201 Created` (kèm `Location`); JSON khớp tên trường, kiểu dữ liệu và không thừa dữ liệu nhạy cảm', 'Trả `200 OK` cho mọi lỗi; sai tên trường (`order_id` vs `orderId`); lỡ lộ `passwordHash` hoặc lỗi SQL.'],
+            ['**Bước 5: Truy vết (`X-Request-Id`)**', 'Response Headers', 'Có `X-Request-Id` (UUID duy nhất) khớp giữa API Gateway, App Server và log Database', 'Báo lỗi chỉ chụp màn hình đỏ mà không có `X-Request-Id` khiến kỹ sư mò kim đáy bể giữa triệu dòng log.'],
+          ],
+        },
+        code: {
+          language: 'http',
+          caption: 'Bản tin POST /v1/orders chuẩn Production có chú thích đủ 5 bước kiểm tra',
+          content: `=== REQUEST (Client -> API Gateway -> Order Service) ===
+# [Bước 1] Kiểm tra Method, đường dẫn phiên bản và tên miền đích
+POST /v1/orders HTTP/1.1
+Host: api.shop.vn
+
+# [Bước 2] Kiểm tra Xác thực, Định dạng JSON và Chìa khóa chống trùng
+Authorization: Bearer eyJhbGciOiJIUzI1NiIs...
+Content-Type: application/json; charset=utf-8
+Idempotency-Key: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d
+Content-Length: 156
+
+# [Bước 3] Kiểm tra kiểu dữ liệu: amount là integer VND, orderedAt chuẩn ISO-8601 UTC
+{
+  "customerId": "usr_9042",
+  "items": [{ "sku": "AO-XL-01", "qty": 2 }],
+  "amount": 250000,
+  "currency": "VND",
+  "orderedAt": "2026-12-23T08:15:00Z"
+}
+
+=== RESPONSE (Order Service -> Client) ===
+# [Bước 4] Tạo mới thành công trả 201 Created + header Location tới đơn vừa tạo
+HTTP/1.1 201 Created
+Date: Wed, 23 Dec 2026 08:15:01 GMT
+Content-Type: application/json; charset=utf-8
+Location: /v1/orders/ord_889912
+# [Bước 5] Lưu mã X-Request-Id này khi gửi báo cáo sự cố / đối soát log
+X-Request-Id: req_7f4c9a12-6d20-4e3a-91b8
+Content-Length: 140
+
+{
+  "orderId": "ord_889912",
+  "status": "PENDING_PAYMENT",
+  "amount": 250000,
+  "currency": "VND",
+  "createdAt": "2026-12-23T08:15:01Z"
+}`,
+        },
+        bullets: [
+          '**Quy tắc an toàn khi chia sẻ bản tin lỗi:** Trước khi dán Request/Response vào nhóm chat hoặc ticket, luôn che phần giá trị của header `Authorization` và `Cookie` (ví dụ `Bearer ***`), nhưng **giữ nguyên `X-Request-Id`** để đội vận hành tra log.',
+          '**Kiểm tra dấu ngoặc kép trên số & boolean:** Trong JSON, `250000` (số) và `"250000"` (chuỗi) là hai kiểu khác nhau hoàn toàn — sai kiểu là nguyên nhân hàng đầu gây lỗi `400`/`422` hoặc tính nhầm phép cộng chuỗi `"250000" + "50000" = "25000050000"`.',
+        ],
+      },
     ],
     edgeCases: [
       {

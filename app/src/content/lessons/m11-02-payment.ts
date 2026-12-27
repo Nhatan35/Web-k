@@ -396,6 +396,70 @@ SELECT SUM(amount_vnd) AS ledger_imbalance FROM ledger_entries;`,
           ],
         },
       },
+      {
+        heading: '6. Thực hành từng bước: 7 Kịch bản Ngoại lệ Thanh toán & Quy trình Đối soát 3 chiều lúc 00:00',
+        paragraphs: [
+          'Luồng thanh toán suôn sẻ (Happy Path) chỉ chiếm khoảng 97–98% lưu lượng thực tế. Phần 2–3% còn lại chính là **7 kịch bản ngoại lệ (Exception Scenarios)** — nơi trực tiếp gây ra khiếu nại khách hàng, lệch sổ kế toán và thất thoát tiền thật nếu không được thiết kế quy trình xử lý rõ ràng từ đầu.',
+          '**Bước 1 — Chặn 4 ngoại lệ thời gian thực (Realtime):** **(1) Khách trả tiền thành công nhưng đóng trình duyệt trước Return URL:** Bỏ qua Return URL, để **IPN Webhook** chốt `PAID`; khi mở lại app khách thấy ngay đơn đã trả. **(2) Thanh toán trễ sau phút 15 (`EXPIRED`):** Chuyển ngay sang `PAID_AFTER_EXPIRE`, kích hoạt **Auto-Refund** trả tiền và nhắn xin lỗi khách.',
+          '**(3) Trùng IPN cùng tích tắc với CSKH/Cron chạy `QueryDR`:** Khóa hàng nguyên tử bằng `SELECT ... FOR UPDATE` kết hợp `UNIQUE(gateway_tx_id)` để chỉ 1 luồng duy nhất đổi `PENDING → PAID`. **(4) Khách quét QR trả đúp 2 lần trên 2 tab:** Lưu `gateway_tx_id` thứ 2 ở trạng thái `DUPLICATE_PAYMENT` để tự động hoàn tiền giao dịch dư, tuyệt đối không ghi đè đơn.',
+          '**Bước 2 — Hạch toán Hoàn tiền Toàn phần (Full) vs Một phần (Partial Refund) & Phí cổng:** Khi hoàn tiền, **KHÔNG xóa hay sửa bút toán gốc** mà chèn cặp bút toán đảo ngược mới vào Double-Entry Ledger. Lưu ý quan trọng: đa số cổng thanh toán **không hoàn lại phí giao dịch (MDR ~1–2%)**, nên phần phí này vẫn giữ ở tài khoản chi phí để tổng sổ cái luôn cân bằng bằng 0.',
+          '**Bước 3 — Chạy Đối soát 3 chiều lúc 00:00 (App DB ↔ Cổng VNPay/MoMo ↔ Sao kê Ngân hàng):** 3 ngoại lệ cuối — **(5) Mất IPN do downtime**, **(6) Lệch tiền/trạng thái** và **(7) Sao kê về trễ T+1** — được tóm gọn khi batch job 00:00 so khớp 3 nguồn dữ liệu theo `order_id + gateway_tx_id`, phân thành 4 nhóm sai lệch kèm SLA xử lý cứng ở bảng dưới.',
+        ],
+        table: {
+          headers: ['Nhóm sai lệch (3-Way Match)', 'Trạng thái thực tế (App ↔ Cổng ↔ Ngân hàng)', 'Nguyên nhân phổ biến', 'Quy trình xử lý & SLA cam kết'],
+          rows: [
+            [
+              '**Missing in App** (Thiếu ở App DB)',
+              'App: `PENDING / EXPIRED` · Cổng: `SUCCESS` · Ngân hàng: `+500.000đ`',
+              'IPN bị rớt mạng/firewall chặn, server downtime, hoặc thanh toán trễ sau phút 15 (`PAID_AFTER_EXPIRE`)',
+              '**SLA < 2 giờ:** Còn hàng → chạy `QueryDR` chốt `PAID` & xuất kho; đã hết hạn → chạy Auto-Refund + báo CSKH',
+            ],
+            [
+              '**Missing in Gateway** (Thiếu ở Cổng / Sao kê)',
+              'App: `PAID` · Cổng: `Không tồn tại` · Ngân hàng: `0đ`',
+              'Cực nghiêm trọng! Bug tin Return URL, lọt IPN giả thiếu verify HMAC, hoặc cấu hình nhầm môi trường Sandbox',
+              '**SLA < 30 phút (P1 Alert):** Khóa xuất kho/giao hàng ngay lập tức, kiểm tra log HMAC & điều tra sự cố bảo mật',
+            ],
+            [
+              '**Amount Mismatch** (Lệch số tiền)',
+              'App: `500.000đ` · Cổng: `500.000đ` · Ngân hàng: `495.000đ` (hoặc `50.000đ`)',
+              'Chưa tách phí MDR `5.000đ` (bình thường nếu khớp công thức), quên nhân 100 VNPay, hoặc sai số `FLOAT`',
+              '**SLA < 4 giờ:** Tự đối chiếu `net = gross - fee`; nếu vẫn lệch thật → mở phiếu tra soát (Dispute) gửi cổng',
+            ],
+            [
+              '**Status Mismatch** (Lệch trạng thái / T+1)',
+              'App: `REFUNDED` · Cổng: `SUCCESS` (đang chờ hoàn) · Ngân hàng: Chưa cắt tiền',
+              'Lệnh Refund đang trong chu kỳ thanh toán ngân hàng (T+3 đến T+7 ngày làm việc) hoặc Refund API bị timeout',
+              '**SLA < 24 giờ:** Gắn cờ `PENDING_SETTLEMENT` theo dõi xuyên ngày; quá T+3 chưa thấy tiền → tra soát thủ công',
+            ],
+          ],
+        },
+        code: {
+          language: 'sql',
+          caption: 'Double-Entry Refund Ledger: Hoàn tiền Một phần (Partial) vs Toàn phần (Full) & Xử lý phí cổng không hoàn',
+          content: `-- Giao dich goc: Khach mua 2 san pham = 500.000d, phi cong 1% = 5.000d (cong KHONG hoan phi)
+-- [1. Thu tien ban dau] Tong = (+495.000) + (+5.000) + (-500.000) = 0d
+INSERT INTO ledger_entries (tx_group_id, idempotency_key, account_code, amount_vnd) VALUES
+  ('g1-pay',  'ord882:pay:net',    'ASSET:VNPAY_SETTLEMENT',   495000),
+  ('g1-pay',  'ord882:pay:fee',    'EXPENSE:GATEWAY_FEE',        5000),
+  ('g1-pay',  'ord882:pay:rev',    'REVENUE:ORDER_882',       -500000);
+
+-- [2A. Partial Refund] Hoan 1 san pham = 200.000d (phi cong 5.000d giu nguyen!)
+-- KHONG sua 3 dong cu -> Them 2 but toan doi ung, tong = (+200.000) + (-200.000) = 0d
+INSERT INTO ledger_entries (tx_group_id, idempotency_key, account_code, amount_vnd) VALUES
+  ('g2-pref', 'ord882:pref1:rev',  'CONTRA_REV:REFUNDS',       200000),
+  ('g2-pref', 'ord882:pref1:cash', 'ASSET:VNPAY_SETTLEMENT',  -200000);
+
+-- [2B. Full Refund] Hoan toan phan 500.000d (thay cho 2A)
+-- Khach nhan du 500.000d; tai khoan VNPAY_SETTLEMENT con -5.000d (dung khoan phi MDR Shop chiu!)
+INSERT INTO ledger_entries (tx_group_id, idempotency_key, account_code, amount_vnd) VALUES
+  ('g3-fref', 'ord882:fref:rev',   'CONTRA_REV:REFUNDS',       500000),
+  ('g3-fref', 'ord882:fref:cash',  'ASSET:VNPAY_SETTLEMENT',  -500000);
+
+-- Kiem chung bat bien sau moi nghiep vu thu/hoan (PHAI luon = 0 dong!):
+SELECT SUM(amount_vnd) AS ledger_imbalance FROM ledger_entries;`,
+        },
+      },
     ],
     edgeCases: [
       {
@@ -421,6 +485,12 @@ SELECT SUM(amount_vnd) AS ledger_imbalance FROM ledger_entries;`,
         scenario: 'Bên trong endpoint `/api/vnpay-ipn`, Backend gọi đồng bộ dịch vụ tạo hóa đơn điện tử VNPT/MISA (mất 4 giây) + gửi email SMTP (mất 3 giây) = tổng 7 giây mới trả `200 OK`.',
         impact: 'Cổng thanh toán đặt timeout 3–5 giây nên tưởng giao dịch chưa được shop xác nhận → liên tục retry hàng nghìn gói IPN, khóa chặt connection pool DB và khiến hệ thống sập dây chuyền!',
         mitigation: 'Giữ IPN Handler siêu nhẹ: chỉ **verify HMAC + Transaction DB (Orders + Ledger + Outbox)** rồi trả `200 OK` trong **< 200ms**. Mọi tích hợp bên thứ 3 (hóa đơn điện tử, email, webhook kho vận) chạy bất đồng bộ trên Worker có hàng đợi riêng.',
+      },
+      {
+        title: 'Hoàn tiền một phần nhiều lần vượt tổng giá trị đơn hàng (Over-Refund Race Condition)',
+        scenario: 'Đơn `#882` trị giá 500.000đ. Hai nhân viên CSKH (hoặc 1 nhân viên bấm đúp) cùng lúc bấm hoàn tiền một phần 300.000đ trong cùng 1 giây trước khi lệnh đầu kịp lưu!',
+        impact: 'Cả hai request cùng kiểm tra thấy `refunded_amount = 0 ≤ 500.000` nên gọi API cổng hoàn thành công tổng cộng **600.000đ** cho đơn 500.000đ — thất thoát tiền trực tiếp!',
+        mitigation: 'Khóa hàng `SELECT amount_vnd, refunded_amount FROM orders WHERE id = $1 FOR UPDATE`, kiểm tra `refunded_amount + req_amount <= amount_vnd` trong ACID Transaction và gắn `Idempotency-Key` riêng cho từng yêu cầu hoàn tiền (`refund_id`).',
       },
     ],
     juniorVsSenior: [

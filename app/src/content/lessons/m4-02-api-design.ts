@@ -311,6 +311,69 @@ paths:
                 required: [type, title, status, detail]`,
         },
       },
+      {
+        heading: '5. Quy trình từng bước thiết kế Validation 422, Bộ lọc/Phân trang & Tiến hóa API không phá App cũ',
+        paragraphs: [
+          'Khi một API đi vào vận hành thực tế, thay đổi là điều chắc chắn xảy ra: thêm trường nhập liệu mới, bổ sung bộ lọc hoặc chỉnh cấu trúc dữ liệu. Nếu sửa theo cảm tính, chỉ một thay đổi nhỏ trên server cũng có thể làm crash hàng trăm nghìn thiết bị Mobile App cũ chưa kịp cập nhật.',
+          'Hãy áp dụng quy trình thiết kế **4 bước liên hoàn** dưới đây cho mọi tính năng mới và mọi lần nâng cấp API: (1) Thiết kế lỗi validation chi tiết từng ô bằng `422` + `errors[]`, (2) Khóa quy tắc Filter/Sort/Cursor an toàn, (3) Phân loại Breaking vs Non-Breaking, và (4) Chạy lộ trình Expand–Contract khi đổi cấu trúc.',
+        ],
+        bullets: [
+          '**Bước 1 — Thiết kế Field-Level Validation (`422` + RFC 9457 `errors[]`)**: Gom toàn bộ lỗi đầu vào trong 1 phản hồi duy nhất thay vì báo lẻ từng ô. Mỗi phần tử ghi rõ `field` (đường dẫn như `items[0].quantity`), `code` (mã máy đọc), `rejectedValue` (ẩn nếu là mật khẩu/token) và `message` để UI tô đỏ đúng ô.',
+          '**Bước 2 — Chốt quy tắc Filter, Sort & Cursor Pagination**: Khai báo rõ kiểu dữ liệu, toán tử cho phép (`[gte]`, `[lte]`), giá trị mặc định và trần `limit` (tối đa `100`). Mọi tham số `sort` đi qua bảng Whitelist cố định, còn Cursor luôn gắn khóa kép `(sort_col, id)` để lọc + sắp xếp không bao giờ sót dòng.',
+          '**Bước 3 — Đối chiếu ma trận Breaking vs Non-Breaking trước khi merge**: Kiểm tra mọi thay đổi trên `/v1` theo bảng bên dưới (và chạy tự động bằng `oasdiff` trên CI). Chỉ phát hành thẳng trên `/v1` khi chắc chắn 100% tương thích ngược với bản App cũ nhất đang lưu hành.',
+          '**Bước 4 — Đổi cấu trúc an toàn bằng mẫu Expand–Contract**: Thêm trường mới song song với trường cũ (*Expand*), phát hành App mới đọc trường mới kèm header `Deprecation` + `Sunset`, theo dõi traffic dùng trường cũ giảm về gần 0% rồi mới gỡ bỏ hoặc tách hẳn sang `/v2` (*Contract*).',
+        ],
+        table: {
+          headers: ['Thay đổi trên API', 'Phân loại', 'Tác động tới Mobile App / Client cũ', 'Cách xử lý an toàn'],
+          rows: [
+            ['Thêm field optional mới vào Response (`loyaltyPoints`)', 'Non-Breaking', 'An toàn — Client chuẩn bỏ qua trường lạ chưa biết', 'Phát hành thẳng trên `/v1`'],
+            ['Thêm Query Param không bắt buộc (`?channel=APP`)', 'Non-Breaking', 'An toàn — Server áp dụng giá trị mặc định cho bản cũ', 'Khai báo rõ `default` trong OpenAPI spec'],
+            ['Đổi kiểu dữ liệu (`"50000"` string → `50000` number)', '**Breaking**', 'App Swift/Kotlin/Java crash ngay lúc giải mã JSON', 'Thêm field mới (`amountVnd`), giữ nguyên field cũ'],
+            ['Xóa field hoặc đổi tên (`price` → `priceVnd`)', '**Breaking**', 'Màn hình cũ hiển thị rỗng hoặc văng lỗi null', 'Expand–Contract: trả song song 2 trường rồi `Sunset`'],
+            ['Đổi tên hoặc xóa giá trị Enum cũ (`PENDING` → `WAITING`)', '**Breaking**', 'Nhánh `switch/case` ở App cũ không nhận diện được', 'Giữ nguyên giá trị cũ trên `/v1`, chỉ đổi trên `/v2`'],
+            ['Thêm giá trị Enum mới vào Response (`PARTIAL_REFUND`)', '**Cẩn trọng**', 'App cũ có thể lỗi nếu quên viết nhánh `default`', 'Quy định Client luôn có nhánh `UNKNOWN` fallback'],
+            ['Đổi trường Request từ `optional` sang `required`', '**Breaking**', 'Toàn bộ request từ App cũ bị từ chối `422` hàng loạt', 'Đặt giá trị mặc định ở Server hoặc mở `/v2`'],
+            ['Siết chặt rule validation (`maxLength` 200 → 50)', '**Breaking**', 'Dữ liệu từng hợp lệ trên bản cũ bỗng bị từ chối', 'Chỉ nới lỏng trên `/v1`; siết chặt phải thông báo trước'],
+          ],
+        },
+        code: {
+          language: 'http',
+          caption: 'Mẫu chuẩn HTTP 422 Unprocessable Entity (RFC 9457) trả lỗi chi tiết nhiều trường trong 1 lượt',
+          content: `# Trả đủ toàn bộ lỗi từng trường (nested object + mảng + lỗi nghiệp vụ) kèm traceId
+HTTP/1.1 422 Unprocessable Entity
+Content-Type: application/problem+json
+X-Trace-Id: req_01J9Y4M8K2Q7
+
+{
+  "type": "https://api.shop.vn/errors/validation-failed",
+  "title": "Dữ liệu tạo đơn hàng không hợp lệ",
+  "status": 422,
+  "detail": "Phát hiện 3 trường sai quy tắc đầu vào. Xem chi tiết trong mảng errors.",
+  "instance": "/v1/orders",
+  "traceId": "req_01J9Y4M8K2Q7",
+  "errors": [
+    {
+      "field": "recipient.phone",
+      "code": "INVALID_PHONE_FORMAT",
+      "rejectedValue": "090123",
+      "message": "Số điện thoại phải gồm đúng 10 chữ số bắt đầu bằng 0."
+    },
+    {
+      "field": "items[0].quantity",
+      "code": "OUT_OF_RANGE",
+      "rejectedValue": 120,
+      "message": "Số lượng mỗi sản phẩm phải nằm trong khoảng 1 đến 50."
+    },
+    {
+      "field": "voucherCode",
+      "code": "VOUCHER_EXPIRED",
+      "rejectedValue": "SALE1010",
+      "message": "Mã giảm giá đã hết hạn vào 23:59 ngày 10/10/2026."
+    }
+  ]
+}`,
+        },
+      },
     ],
     edgeCases: [
       {

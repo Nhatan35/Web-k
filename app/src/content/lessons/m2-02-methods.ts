@@ -294,6 +294,70 @@ Content-Type: application/merge-patch+json
           'Server lưu khóa này vào Redis/DB với cơ chế khóa nguyên tử (atomic lock): lần đầu thấy key thì xử lý và lưu kết quả; nếu nhận lại cùng key trong 24 giờ, trả thẳng kết quả đã lưu mà không thực hiện lại nghiệp vụ!',
         ],
       },
+      {
+        heading: '5. Quy trình từng bước ánh xạ thao tác màn hình sang HTTP Method & quy tắc chống bấm đúp',
+        paragraphs: [
+          'Khi thiết kế màn hình mới hoặc rà soát đặc tả tính năng, câu hỏi cốt lõi luôn là: *"Nút bấm này phải gọi HTTP Method nào, và nếu khách bấm đúp hoặc rớt mạng 4G thì hệ thống có sinh dữ liệu trùng hay mất dữ liệu không?"* Hãy áp dụng quy trình 4 bước dưới đây cho mọi tương tác người dùng.',
+          '**Bước 1 — Tách biệt Đọc vs Ghi:** Mọi thao tác xem danh sách, tìm kiếm, lọc bảng giá hay mở chi tiết đều chỉ đọc dữ liệu → luôn dùng `GET` (chỉ dùng `POST /.../search` khi bộ lọc quá dài vượt giới hạn URL). **Bước 2 — Tạo mới hay kích hoạt nghiệp vụ:** Đặt đơn, chuyển tiền, hủy đơn → dùng `POST`.',
+          '**Bước 3 — Chọn `PUT` hay `PATCH` khi cập nhật:** Chỉ chọn `PUT` khi biểu mẫu gửi lại đầy đủ 100% trường để thay thế trọn bộ tài nguyên. Nếu màn hình chỉ cho sửa 1–2 trường (đổi SĐT, đổi trạng thái, cập nhật địa chỉ mặc định) → chọn `PATCH` để tránh lỡ tay xóa trắng các trường không gửi lên.',
+          '**Bước 4 — Chốt quy tắc bấm đúp & Retry:** `GET`, `PUT`, `DELETE` có tính Idempotent nên hạ tầng có thể retry an toàn. Riêng mọi nút `POST` liên quan tiền bạc hoặc tồn kho bắt buộc khóa 2 lớp: vô hiệu hóa nút trên UI trong lúc gửi **VÀ** đính kèm `Idempotency-Key` để Backend chống trùng tuyệt đối.',
+        ],
+        table: {
+          headers: ['Thao tác người dùng trên màn hình', 'Method & Endpoint chuẩn', 'Tính chất & Trạng thái', 'Quy tắc bấm đúp / Auto-Retry'],
+          rows: [
+            ['**Tìm kiếm / Lọc danh sách sản phẩm**', '`GET /v1/products?q=ao&page=1`', 'Safe + Idempotent (Chỉ đọc)', 'Cho phép CDN/Browser cache và tự động retry ngay khi mạng chập chờn.'],
+            ['**Đặt đơn hàng / Chuyển khoản**', '`POST /v1/orders` · `POST /v1/transfers`', 'Không Safe · Không Idempotent', 'Disable nút trên UI + bắt buộc gửi `Idempotency-Key` (UUID v4) giữ nguyên khi retry.'],
+            ['**Lưu lại toàn bộ hồ sơ cá nhân**', '`PUT /v1/users/{id}/profile`', 'Idempotent (Ghi đè trọn bộ)', 'Có thể retry cùng payload; Client bắt buộc gửi đủ mọi trường kể cả trường không sửa.'],
+            ['**Đổi riêng SĐT / Cập nhật 1 trường**', '`PATCH /v1/users/{id}` (`{"phone":"..."}`)', 'Cập nhật cục bộ (1 phần)', 'Chỉ an toàn khi gán giá trị tuyệt đối; tránh gửi phép cộng dồn (`+1`) không lũy đẳng.'],
+            ['**Xóa món khỏi giỏ / Xóa bản nháp**', '`DELETE /v1/cart/items/{id}`', 'Idempotent (Xóa tài nguyên)', 'Bấm đúp hoặc retry an toàn: lần 1 trả `204`, lần 2 trả `404` nhưng trạng thái cuối như nhau.'],
+            ['**Hủy đơn hàng đã đặt (giữ lịch sử)**', '`POST /v1/orders/{id}/cancel`', 'Chuyển trạng thái sang `CANCELLED`', 'Dùng `Idempotency-Key` + kiểm tra state trên Server (đã hủy rồi thì trả `200`/`409`, không hoàn tiền 2 lần).'],
+          ],
+        },
+        code: {
+          language: 'json',
+          caption: 'So sánh bẫy xóa trắng dữ liệu của PUT thiếu trường vs PATCH cập nhật cục bộ an toàn',
+          content: `// === DỮ LIỆU GỐC TRONG DATABASE (user #42) ===
+{
+  "id": 42,
+  "fullName": "Tran Minh An",
+  "email": "an@shop.vn",
+  "phone": "0901111111",
+  "tier": "GOLD"
+}
+
+// === TÌNH HUỐNG A (LỖI NGUY HIỂM): Gửi PUT /v1/users/42 nhưng thiếu trường ===
+// Request Body gửi lên:
+{
+  "phone": "0989999999"
+}
+// Kết quả trong Database sau PUT (fullName, email, tier bị XÓA TRẮNG!):
+{
+  "id": 42,
+  "fullName": null,
+  "email": null,
+  "phone": "0989999999",
+  "tier": null
+}
+
+// === TÌNH HUỐNG B (AN TOÀN): Gửi PATCH /v1/users/42 đúng trường cần đổi ===
+// Request Body gửi lên:
+{
+  "phone": "0989999999"
+}
+// Kết quả trong Database sau PATCH (chỉ đổi phone, giữ nguyên 100% trường cũ!):
+{
+  "id": 42,
+  "fullName": "Tran Minh An",
+  "email": "an@shop.vn",
+  "phone": "0989999999",
+  "tier": "GOLD"
+}`,
+        },
+        bullets: [
+          '**Vì sao Hủy đơn dùng `POST /v1/orders/{id}/cancel` thay vì `DELETE /v1/orders/{id}`?** Trong hệ thống thương mại và tài chính, đơn hàng đã phát sinh không bao giờ được xóa mất dấu khỏi sổ cái đối soát — hủy đơn thực chất là một hành động chuyển trạng thái kèm hoàn kho/hoàn tiền có lịch sử kiểm toán.',
+          '**Không bao giờ chỉ khóa nút bấm ở Frontend:** Người dùng có thể mở 2 tab cùng lúc hoặc mạng 4G tự gửi lại gói tin ở tầng ứng dụng — chỉ có `Idempotency-Key` kết hợp kiểm tra phía Server mới bảo vệ giao dịch 100%.',
+        ],
+      },
     ],
     edgeCases: [
       {

@@ -295,6 +295,70 @@ app.post('/v1/webhooks/payment', express.raw({ type: 'application/json' }), asyn
           '**Xoay vòng khóa bí mật không gián đoạn (Secret Rotation)**: Khi cần đổi `WEBHOOK_SECRET` định kỳ, hãy hỗ trợ song song cả `CURRENT_SECRET` và `PREVIOUS_SECRET` trong vòng 24 giờ trước khi gỡ khóa cũ để không từ chối oan gói tin đang bay trên mạng.',
         ],
       },
+      {
+        heading: '5. Hướng dẫn từng bước thiết kế trọn bộ luồng Webhook / IPN: Happy Path & 5 nhánh ngoại lệ bắt buộc',
+        paragraphs: [
+          'Khi thiết kế luồng thanh toán qua cổng đối tác (VNPay, MoMo, PayOS, Stripe), sai lầm phổ biến nhất là chỉ vẽ duy nhất luồng suôn sẻ (Happy Path). Trên mạng di động thực tế, gói tin IPN có thể tới sớm hơn trình duyệt, tới trễ vài phút, gửi lặp 3 lần hoặc mất hút hoàn toàn.',
+          'Để không bao giờ xảy ra cảnh khách đã bị trừ tiền mà đơn hàng vẫn treo "Chờ thanh toán", hãy rà soát từng bước từ **Luồng chuẩn** qua đủ **5 luồng ngoại lệ bắt buộc** dưới đây — chốt rõ cả hành vi hệ thống (Backend) lẫn trải nghiệm màn hình (UI/UX):',
+        ],
+        bullets: [
+          '**Bước 1 — Luồng chuẩn (Happy Path)**: Khách hoàn tất thanh toán trên cổng đối tác → đối tác đồng thời chuyển hướng trình duyệt về `Return URL` và bắn `POST IPN` sang Server shop → Backend xác minh HMAC + số tiền → chốt đơn `PAID` → màn hình hiển thị thành công.',
+          '**Bước 2 — Ngoại lệ 1 (IPN tới TRƯỚC khi khách quay lại trình duyệt)**: Server đã cập nhật `PAID` từ vài giây trước. Khi trình duyệt tải `Return URL`, FE chỉ cần gọi `GET /v1/orders/{id}` thấy ngay `PAID` và hiện trang thành công — tuyệt đối không ghi đè trạng thái bằng tham số URL.',
+          '**Bước 3 — Ngoại lệ 2 (IPN tới TRỄ sau 2 phút)**: Khách quay về shop nhưng DB vẫn là `PENDING`. Giao diện KHÔNG được báo "Thất bại" vội! Hãy hiện **"Đang xác nhận giao dịch..."**, tự poll `GET /v1/orders/{id}` mỗi 3–5 giây (hoặc SSE/WebSocket) trong 30 giây và báo qua email/thông báo khi hoàn tất.',
+          '**Bước 4 — Ngoại lệ 3 (IPN gửi TRÙNG 3 lần do retry mạng)**: Gói `200 OK` bị rớt khiến đối tác gửi lại cùng `event_id`. Worker dùng `UNIQUE(event_id)` trong DB Transaction: lần 1 chuyển `PENDING → PAID`; lần 2 và 3 bỏ qua nghiệp vụ nhưng **vẫn trả `200 OK`** để đối tác ngừng retry.',
+          '**Bước 5 — Ngoại lệ 4 (Sai chữ ký HMAC hoặc lệch số tiền `amount`)**: Từ chối `401` nếu sai chữ ký/timestamp; nếu chữ ký đúng nhưng `payload.amount ≠ order.totalAmount`, đánh dấu `MANUAL_REVIEW`, không xuất kho và bắn cảnh báo ngay cho kênh trực vận hành.',
+          '**Bước 6 — Ngoại lệ 5 (IPN mất tích do đứt mạng)**: Sau 10–15 phút, **Cron Job Query Status** quét các đơn `PENDING` quá hạn và chủ động gọi API tra cứu giao dịch sang cổng thanh toán. Cuối ngày, **Đối soát End-of-Day (EOD Reconciliation)** so file sao kê tổng với DB để khép kín 100% sai lệch.',
+        ],
+        table: {
+          headers: ['Tình huống (Scenario)', 'Hành động bắt buộc của Hệ thống (Backend)', 'Trải nghiệm người dùng (UI / UX)'],
+          rows: [
+            ['**0. Happy Path**: Khách trả tiền xong, IPN & Return URL về bình thường', 'Verify HMAC + timestamp + `amount`, lưu `UNIQUE(event_id)`, chốt `PENDING → PAID`, đẩy Queue, trả `200 OK` < 200 ms', 'Màn hình chuyển mượt sang "Thanh toán thành công" kèm mã đơn hàng và hóa đơn điện tử'],
+            ['**1. Ngoại lệ 1**: IPN tới *trước* khi khách quay lại trình duyệt', 'IPN đã chốt `PENDING → PAID` trước đó; khi FE gọi `GET /orders/{id}` thì trả ngay `status: PAID`', 'Khách vừa quay lại trình duyệt là thấy ngay màn hình "Thanh toán thành công", không phải chờ'],
+            ['**2. Ngoại lệ 2**: IPN tới *trễ* sau 2 phút', 'Giữ nguyên `PENDING` (KHÔNG hủy đơn quá sớm); khi IPN đến muộn vẫn đối chiếu và chốt `PAID` bình thường', 'Hiển thị "Đang xác nhận thanh toán...", tự động cập nhật lại trạng thái và gửi thông báo ngay khi xong'],
+            ['**3. Ngoại lệ 3**: IPN bị gửi lặp *3 lần* (duplicate retry)', 'Lần 1 ghi `event_id` + chốt `PAID`; lần 2 & 3 đụng `UNIQUE(event_id)` → bỏ qua cộng tiền/trừ kho, vẫn trả `200 OK`', 'Khách chỉ nhận đúng 1 đơn hàng, 1 email xác nhận, không bao giờ bị trừ kho hay tạo 2 vận đơn'],
+            ['**4. Ngoại lệ 4**: IPN sai chữ ký HMAC hoặc lệch `amount`/`currency`', 'Chặn `401` (sai HMAC/timestamp) hoặc đánh dấu `MANUAL_REVIEW` không chốt đơn, ghi audit log + bắn alert bảo mật', 'Đơn giữ trạng thái chờ xác minh; đội vận hành/CSKH nhận cảnh báo tức thì để xử lý chủ động'],
+            ['**5. Ngoại lệ 5**: IPN không bao giờ tới (đứt mạng / server bảo trì)', 'Cron Job sau 10–15p gọi API `Query Transaction` tự đồng bộ `PAID`/`EXPIRED`; cuối ngày chạy EOD Reconciliation', 'Nếu tiền đã trừ thật, đơn tự động cập nhật thành công và gửi thông báo, không bắt khách tự khiếu nại'],
+          ],
+        },
+        code: {
+          language: 'text',
+          caption: 'Sơ đồ trạng thái & Dòng thời gian (Timeline) đầy đủ cho Happy Path + 5 nhánh ngoại lệ IPN',
+          content: `[Máy trạng thái đơn hàng — Finite State Machine]
+  CREATED ──► PENDING_PAYMENT ──┬──(IPN hợp lệ / Query = PAID)────► PAID ──► FULFILLED
+                                ├──(Hết hạn 15p & Query = UNPAID)─► EXPIRED
+                                └──(Lệch số tiền / Nghi gian lận)─► MANUAL_REVIEW
+  Quy tắc khóa ngược: PAID / REFUNDED / CANCELLED không bị IPN muộn hay sai thứ tự ghi đè!
+
+[Dòng thời gian xử lý — Happy Path & 5 Nhánh Ngoại Lệ]
+Khách (Browser)          Server Shop (API + Worker)          Cổng Thanh Toán (VNPay/MoMo)
+     │                               │                                    │
+     ├── 1. Bấm thanh toán ─────────►├── Tạo đơn (PENDING_PAYMENT) ──────►│
+     │◄─ 2. Redirect sang cổng ──────┤                                    │
+     ├── 3. Quét QR & xác nhận ──────┼───────────────────────────────────►│ (Tiền nổi!)
+     │                               │                                    │
+     │   [TH1: IPN tới trước]        │◄── POST /webhooks/ipn (HMAC) ──────┤
+     │                               ├── Verify + Enqueue → 200 OK ──────►│ (< 50 ms)
+     │                               ├── Worker: UNIQUE(evt) → PAID       │
+     │◄── Redirect Return URL ───────┤                                    │
+     ├── GET /v1/orders/123 ────────►├── Trả 200 { status: "PAID" }       │
+     │                               │                                    │
+     │   [TH2: IPN tới trễ 2 phút]   │                                    │
+     │◄── Redirect Return URL ───────┤                                    │
+     ├── GET /v1/orders/123 ────────►├── Vẫn PENDING → UI "Đang xác nhận..."
+     │                               │◄── (2p sau) POST /ipn → PAID ──────┤
+     │                               │                                    │
+     │   [TH3: Retry trùng ×3]       │◄── POST /ipn (trùng event_id) ─────┤
+     │                               ├── Đụng UNIQUE → Bỏ qua + 200 OK ──►│
+     │                               │                                    │
+     │   [TH4: Sai HMAC / Lệch tiền] │◄── POST /ipn (giả mạo / sai tiền) ─┤
+     │                               ├── Chặn 401 / MANUAL_REVIEW + Alert │
+     │                               │                                    │
+     │   [TH5: IPN mất tích]         │  (15p sau: Cron Job tự kích hoạt)  │
+     │                               ├── POST /query-transaction ────────►│
+     │                               │◄── Kết quả PAID → Tự chốt đơn ─────┤
+     │                               └── 23:55: EOD Reconciliation đối chiếu file sao kê`,
+        },
+      },
     ],
     edgeCases: [
       {

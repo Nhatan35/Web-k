@@ -350,6 +350,79 @@ export const m6_03_oauth_oidc: Lesson = {
           '**4) Mô hình BFF (Backend-for-Frontend) cho SPA hiện đại:** Theo khuyến nghị mới nhất của IETF (*OAuth 2.0 for Browser-Based Applications*), thay vì để ứng dụng React/Vue thuần tự giữ OAuth Access/Refresh Token trên trình duyệt (dễ bị XSS đánh cắp), hãy dựng một lớp Backend mỏng (BFF) cùng origin để đổi `code`, giữ kín toàn bộ OAuth token ở phía Server và chỉ phát cho trình duyệt 1 **Session Cookie `HttpOnly; Secure; SameSite=Lax`**!',
         ],
       },
+      {
+        heading: '5. Hướng dẫn từng bước: Thiết kế tích hợp SSO thực chiến (Google / Apple / VNeID / Enterprise IdP)',
+        paragraphs: [
+          'Triển khai xong luồng PKCE chỉ mới là nửa chặng đường. Khi đưa tính năng "Đăng nhập bằng Google / Apple / VNeID / Enterprise IdP" ra môi trường Production, 90% lỗi nghiêm trọng rơi vào khâu ánh xạ danh tính và các kịch bản biên. Hãy thiết kế chặt chẽ theo 4 bước chuẩn sau:',
+          '**Bước 1 (Định danh bằng cặp bất biến `(provider, sub)` — CẤM dùng `email`):** Luôn tách riêng bảng `users` (hồ sơ nội bộ) và `user_identities` với khóa duy nhất `UNIQUE(provider, provider_sub)`. Dù khách đổi địa chỉ email chính trên Google hay đổi tên miền công ty trên Enterprise IdP, mã `sub` vẫn giữ nguyên giúp không bao giờ bị mất lịch sử tài khoản.',
+          '**Bước 2 (Liên kết tài khoản an toàn — Chống Pre-Account Takeover):** Nếu `(provider, sub)` chưa có nhưng `email` trùng với một tài khoản mật khẩu đã đăng ký trước đó, **KHÔNG tự động gộp ngay** trừ khi đã xác minh quyền sở hữu! Hãy yêu cầu khách nhập mật khẩu hiện tại hoặc mã OTP email một lần rồi mới ghi dòng liên kết vào `user_identities`.',
+          '**Bước 3 (Xử lý mượt Apple `Hide My Email` & dữ liệu hồ sơ thiếu):** Apple chỉ gửi trường `name` đúng 1 lần đầu tiên và có thể trả email ẩn dạng `xyz@privaterelay.appleid.com`; tương tự VNeID hay Enterprise IdP có thể thiếu SĐT hoặc ảnh đại diện. Đừng đặt `NOT NULL` cứng nhắc cho các cột hồ sơ phụ — hãy lưu ngay bản ghi user tối giản rồi điều hướng sang màn hình "Hoàn tất hồ sơ" nhẹ nhàng.',
+          '**Bước 4 (Xử lý gọn khi khách bấm Hủy — `error=access_denied`):** Trên màn hình Consent của Google/Apple/VNeID, khách có thể bấm "Hủy" khiến IdP redirect về `/callback?error=access_denied&state=...`. Backend phải kiểm tra nhánh `error` trước khi đọc `code`, xóa Cookie `state` tạm và chuyển hướng êm đẹp về `/login` kèm thông báo thân thiện thay vì văng lỗi `500 Internal Server Error`!',
+        ],
+        table: {
+          headers: ['Kịch bản biên thực tế (SSO Edge Case)', 'Lỗi thường gặp khi thiết kế ẩu', 'Cách xử lý chuẩn Production'],
+          rows: [
+            [
+              '**1. Người dùng mới bấm SSO lần đầu**',
+              'Dùng `email` làm khóa chính, bỏ quên trường `provider_sub`.',
+              'Tạo dòng mới trong `users` + `user_identities(provider, provider_sub)` trong cùng 1 DB Transaction rồi cấp Session nội bộ.',
+            ],
+            [
+              '**2. Trùng email với tài khoản mật khẩu cũ**',
+              'Tự động gộp thẳng theo email → lỗ hổng **Pre-Account Takeover** (hacker tạo sẵn tài khoản mật khẩu chưa xác minh rồi đợi nạn nhân bấm SSO).',
+              'Lưu phiên chờ liên kết tạm (5 phút), yêu cầu xác minh bằng **mật khẩu hiện tại hoặc OTP email** trước khi gắn thêm `(provider, sub)`.',
+            ],
+            [
+              '**3. Khách đổi email trên Google / IdP công ty**',
+              'Tra theo `email` không thấy → tự tạo tài khoản trắng mới, khách mất sạch đơn hàng và số dư!',
+              'Tra cứu bằng **`(provider, provider_sub)`** nên vẫn vào đúng `user_id` cũ; cập nhật lại email liên hệ nếu cần.',
+            ],
+            [
+              '**4. Apple `Hide My Email` hoặc thiếu SĐT/Tên (VNeID)**',
+              'DB báo lỗi `NOT NULL constraint` cho cột `phone`/`full_name`, hoặc ghi đè `full_name = null` ở lần login thứ 2 của Apple.',
+              'Chấp nhận email relay `@privaterelay.appleid.com`, chỉ cập nhật `name` khi IdP trả về giá trị khác rỗng, và mở bước **Complete Profile** bổ sung SĐT/tên sau.',
+            ],
+            [
+              '**5. Khách bấm "Hủy" / Thu hồi quyền (`error=access_denied`)**',
+              'Code `/callback` đọc thẳng `req.query.code` bị `undefined` → ném lỗi `500` trắng màn hình.',
+              'Kiểm tra `if (req.query.error)` đầu tiên, dọn sạch Cookie `state`/`nonce`, ghi log mức `INFO` và redirect về `/login?notice=sso_cancelled`.',
+            ],
+          ],
+        },
+        code: {
+          language: 'sql',
+          caption: 'Thiết kế 2 bảng chuẩn Production (users + user_identities) hỗ trợ đa IdP & Account Linking an toàn',
+          content: `-- 1) Bảng hồ sơ người dùng nội bộ (cho phép thiếu phone/name lúc mới SSO xong)
+CREATE TABLE users (
+  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  primary_email   TEXT,                       -- Có thể là Apple Private Relay hoặc NULL (VNeID)
+  email_verified  BOOLEAN NOT NULL DEFAULT false,
+  full_name       TEXT,                       -- Không ép NOT NULL ở bước SSO đầu tiên
+  phone_number    TEXT,                       -- Bổ sung ở bước Complete Profile nếu nghiệp vụ cần
+  password_hash   TEXT,                       -- NULL nếu user chỉ đăng nhập bằng SSO
+  profile_status  TEXT NOT NULL DEFAULT 'PENDING_ONBOARDING', -- ACTIVE | PENDING_ONBOARDING
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 2) Bảng danh tính liên kết 1-N (1 user có thể gắn đồng thời Google + Apple + VNeID + Enterprise IdP)
+CREATE TABLE user_identities (
+  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id         UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  provider        TEXT NOT NULL,              -- 'google' | 'apple' | 'vneid' | 'azure_ad'
+  provider_sub    TEXT NOT NULL,              -- Mã định danh bất biến (sub) từ ID Token
+  provider_email  TEXT,                       -- Lưu tham khảo, KHÔNG làm khóa định danh!
+  linked_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT uq_provider_sub UNIQUE (provider, provider_sub)
+);
+
+-- Luồng tra cứu chuẩn ở /auth/:provider/callback:
+--   B1: Kiểm tra req.query.error === 'access_denied' -> Dọn state & redirect về /login
+--   B2: Verify ID Token (JWKS, iss, aud, exp, nonce) -> Lấy (provider, sub, email, email_verified)
+--   B3: SELECT user_id FROM user_identities WHERE provider = $1 AND provider_sub = $2
+--       -> Có: Đăng nhập ngay vào user_id đó (an toàn 100% kể cả khi khách đổi email!)
+--       -> Chưa có nhưng trùng users.primary_email: Yêu cầu Verify Password/OTP -> Mới INSERT link!`,
+        },
+      },
     ],
     edgeCases: [
       {

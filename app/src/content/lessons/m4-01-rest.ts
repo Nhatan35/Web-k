@@ -294,8 +294,81 @@ DELETE /v1/orders/ord_123                 # → 204 No Content`,
 }`,
         },
       },
+      {
+        heading: '5. Hướng dẫn từng bước đọc & rà soát trọn bộ bản đặc tả API (API Contract 6 phần)',
+        paragraphs: [
+          'Trước khi cả đội bắt đầu viết một dòng code nào, bản đặc tả API (API Contract) là thỏa thuận kỹ thuật giúp Frontend, Backend, QA và đội sản phẩm hiểu giống nhau 100%. Chỉ cần bỏ sót một quy ước nhỏ ở giai đoạn này là cả sprint có thể phải sửa lại giao diện lẫn kịch bản kiểm thử.',
+          'Để rà soát nhanh và không bỏ lọt góc khuất nào, hãy đi chậm từ **Bước 1 → Bước 6** theo khung 6 phần chuẩn bên dưới. Mỗi bước tương ứng với một nhóm câu hỏi thực chiến bắt buộc phải chốt rõ trước khi ký duyệt hợp đồng API:',
+        ],
+        table: {
+          headers: ['Bước rà soát', 'Hạng mục trong API Contract', 'Câu hỏi bắt buộc phải chốt rõ', 'Ví dụ chuẩn / Lỗi hay bỏ sót'],
+          rows: [
+            ['Bước 1', 'Endpoint & Resource Naming', 'URL có là danh từ số nhiều, đúng HTTP Method (`GET/POST/PATCH/DELETE`), đúng phiên bản `/v1` không?', 'Chuẩn: `POST /v1/orders`. Lỗi: `POST /api/createOrder`'],
+            ['Bước 2', 'Auth & Permission Scope', 'Ai được phép gọi? Cần `Bearer JWT`, scope nào và có kiểm tra quyền sở hữu tài nguyên (IDOR) không?', 'Chuẩn: `orders:write`, chỉ chủ đơn hoặc `ADMIN` mới truy cập `ord_123`'],
+            ['Bước 3', 'Request Params & Validation', 'Kiểu dữ liệu, `min/max`, `regex`, bắt buộc (`required`) hay tùy chọn (`optional`), khác gì `nullable`?', 'Chuẩn: `quantity` integer `1..50`; `note` optional ≠ `null`'],
+            ['Bước 4', 'Success Response Schema', 'Trả `200`/`201`/`204`? Danh sách rỗng trả `[]` hay `null`? Thời gian dùng ISO-8601 UTC? Tiền tệ là số nguyên?', 'Chuẩn: `items: []` (KHÔNG trả `null` gây crash `.map()`), `totalVnd: 450000`'],
+            ['Bước 5', 'HTTP & Business Error Codes', 'Mỗi lỗi nghiệp vụ ánh xạ HTTP Status nào, mã máy đọc `errorCode` nào và giao diện hiển thị ra sao?', '`409` + `VOUCHER_EXPIRED`; `422` + `INSUFFICIENT_BALANCE`'],
+            ['Bước 6', 'Ràng buộc phi chức năng (NFR)', 'Timeout tối đa bao nhiêu giây? Rate Limit bao nhiêu req/phút? Có bắt buộc `Idempotency-Key` không?', 'Timeout `5s`, Rate Limit `60 req/phút/user`, bắt buộc `Idempotency-Key`'],
+          ],
+        },
+        bullets: [
+          '**Phân biệt `optional` và `nullable` (Bước 3)**: `optional` nghĩa là có thể bỏ hẳn key khỏi JSON; `nullable` nghĩa là được phép gửi `"voucherCode": null`. Nếu không chốt rõ, lệnh `PATCH` gửi `null` có thể xóa sạch dữ liệu cũ ngoài ý muốn.',
+          '**Danh sách rỗng luôn trả `[]` thay vì `null` (Bước 4)**: Nếu server trả `"appliedVouchers": null`, ứng dụng Web/Mobile gọi `.length` hoặc `.map()` sẽ lập tức văng lỗi trắng màn hình.',
+          '**Tách mã lỗi nghiệp vụ khỏi câu chữ hiển thị (Bước 5)**: Giao diện luôn rẽ nhánh theo mã ổn định như `INSUFFICIENT_BALANCE` hoặc `VOUCHER_EXPIRED`, không bao giờ so khớp chuỗi tiếng Việt dễ thay đổi.',
+          '**Khóa chặt ràng buộc vận hành (Bước 6)**: Mọi API tạo đơn hàng hoặc giao dịch tiền bắt buộc ghi rõ `Idempotency-Key`, ngưỡng `Timeout` (ví dụ 5 giây) và `Rate Limit` để Client cấu hình retry an toàn.',
+        ],
+        code: {
+          language: 'yaml',
+          caption: 'Mẫu bản đặc tả API Contract 6 phần (rút gọn) — Chốt trước khi bắt đầu code',
+          content: `# [Bước 1] Endpoint & Method: Danh từ số nhiều + POST tạo mới
+endpoint: "POST /v1/orders"
+
+# [Bước 2] Auth & Permission + [Bước 6] Idempotency & Ràng buộc phi chức năng
+headers:
+  Authorization: "Bearer <JWT> (scope: orders:write; check owner)"
+  Idempotency-Key: "uuid-v4 (bắt buộc — lưu chống trùng 24 giờ)"
+constraints:
+  timeoutMs: 5000
+  rateLimit: "60 requests / minute / user"
+
+# [Bước 3] Request Body & Validation Rules
+requestBody:
+  items:       "array<object>, required, minItems=1, maxItems=20"
+  voucherCode: "string | null, optional, regex=^[A-Z0-9]{4,12}$"
+  note:        "string, optional (không nullable), maxLength=200"
+
+# [Bước 4] Success Response Schema (201 Created + header Location)
+response_201:
+  id: "ord_9042"
+  status: "PENDING_PAYMENT"
+  totalVnd: 450000
+  appliedVouchers: []             # Luôn trả mảng rỗng [], tuyệt đối không trả null
+  createdAt: "2026-10-02T08:15:00Z"
+
+# [Bước 5] Error Codes & Business Error Codes (ánh xạ hành vi UI)
+errors:
+  - http: 401
+    code: "TOKEN_EXPIRED"
+    uiAction: "Tự động refresh token hoặc mời đăng nhập lại"
+  - http: 403
+    code: "ORDER_FORBIDDEN"
+    uiAction: "Báo không có quyền truy cập, KHÔNG đá đăng xuất"
+  - http: 409
+    code: "VOUCHER_EXPIRED"
+    uiAction: "Gỡ mã giảm giá và giữ nguyên giỏ hàng để khách chọn lại"
+  - http: 422
+    code: "INSUFFICIENT_BALANCE"
+    uiAction: "Gợi ý nạp thêm tiền hoặc đổi phương thức thanh toán"`,
+        },
+      },
     ],
     edgeCases: [
+      {
+        title: 'Bản đặc tả bỏ ngỏ quy ước `null` vs `[]` và thiếu mã lỗi nghiệp vụ cụ thể',
+        scenario: 'Backend trả `"items": null` khi danh sách rỗng và gộp chung mọi lỗi nghiệp vụ (hết tồn kho, voucher hết hạn, thiếu số dư) về cùng một mã `400 Bad Request` kèm chuỗi chữ tự do.',
+        impact: 'Web/Mobile App crash ngay khi gọi `.length` trên `null`, còn Frontend không thể hiển thị nút "Nạp thêm tiền" riêng cho lỗi thiếu số dư hay tự động gỡ mã giảm giá đã hết hạn.',
+        mitigation: 'Rà soát đủ 6 phần API Contract trước khi code: mọi mảng rỗng bắt buộc trả `[]`, phân biệt rõ `optional` vs `nullable`, và thống nhất bảng mã lỗi nghiệp vụ (`INSUFFICIENT_BALANCE`, `VOUCHER_EXPIRED`, `OUT_OF_STOCK`) gắn liền hành vi giao diện.',
+      },
       {
         title: 'Hành động nghiệp vụ phức tạp khó ép vào CRUD thuần (Chuyển tiền, Hủy đơn, Hoàn tiền)',
         scenario: 'Nghiệp vụ "Hủy đơn hàng" không đơn thuần là đổi 1 cột trạng thái, mà kéo theo hoàn tồn kho, tạo lệnh hoàn tiền và lưu vết lý do hủy của nhân viên/khách hàng.',

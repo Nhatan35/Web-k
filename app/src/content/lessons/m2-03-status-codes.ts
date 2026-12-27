@@ -263,6 +263,74 @@ export const m2_03_status_codes: Lesson = {
           'Nhưng với các API hiện đại (như gọi `POST /v1/orders` chuyển sang `POST /v2/orders`), việc bị đổi thành `GET` làm **mất sạch dữ liệu JSON Body**! Vì thế chuẩn mới tạo ra **`307 Temporary Redirect`** (tạm thời) và **`308 Permanent Redirect`** (vĩnh viễn) với cam kết cứng: **tuyệt đối giữ nguyên 100% HTTP Method và Request Body** khi chuyển hướng.',
         ],
       },
+      {
+        heading: '5. Quy trình thiết kế xử lý lỗi & bản đồ ánh xạ UI theo từng Status Code',
+        paragraphs: [
+          'Backend trả đúng Status Code mới chỉ hoàn thành một nửa bài toán. Nửa quyết định trải nghiệm người dùng là thống nhất rõ: ứng với từng mã trạng thái, giao diện Web/App phải hiển thị gì, tự động làm gì tiếp theo và tuyệt đối tránh hành động nguy hiểm nào.',
+          '**Bước 1 — Thống nhất khung JSON lỗi duy nhất toàn hệ thống:** Mọi phản hồi `4xx`/`5xx` nên dùng chung một cấu trúc cố định gồm `code` (mã nghiệp vụ nội bộ), `message` (thông điệp an toàn cho người dùng), `fields` (lỗi chi tiết từng ô nhập liệu) và `requestId` (mã tra log).',
+          '**Bước 2 — Thiết lập phản xạ tập trung ở Client Interceptor:** Xử lý tự động các mã hạ tầng: `401` tự làm mới token âm thầm tối đa 1 lần rồi mới đẩy về Đăng nhập; `403` báo thiếu quyền mà không đăng xuất; `429` khóa nút bấm và đếm ngược đúng số giây trong header `Retry-After`.',
+          '**Bước 3 — Nguyên tắc vàng cho `504` ở luồng thanh toán:** Khi gặp `504 Gateway Timeout`, giao dịch có thể đã trừ tiền thành công ở Backend trước khi Gateway ngắt kết nối. UI PHẢI báo *"Đang xử lý, hãy kiểm tra lại lịch sử giao dịch"* — **TUYỆT ĐỐI KHÔNG** báo *"Thất bại, bấm thanh toán lại!"*.',
+        ],
+        table: {
+          headers: ['Status Code', 'Chuyện gì thực sự xảy ra?', 'Hành vi UI / UX chuẩn', 'Lưu ý kỹ thuật & Ghi log'],
+          rows: [
+            ['`200 OK`', 'Đọc hoặc cập nhật tài nguyên thành công', 'Hiển thị dữ liệu mới hoặc thông báo thành công gọn nhẹ', 'Không bật cảnh báo; `GET` được phép tận dụng HTTP Cache.'],
+            ['`201 Created`', 'Tạo mới bản ghi thành công (đơn hàng, tài khoản)', 'Chuyển tới màn hình chi tiết bản ghi mới (theo `Location`/`id`)', 'Xóa nháp form và tạo `Idempotency-Key` mới cho lần tạo tiếp theo.'],
+            ['`204 No Content`', 'Xóa hoặc lưu thành công, Response Body rỗng 0 byte', 'Gỡ mục đã xóa khỏi UI; KHÔNG gọi `response.json()`', 'Gọi `res.json()` trên `204` sẽ văng lỗi cú pháp ở Frontend!'],
+            ['`400 Bad Request`', 'JSON lỗi cú pháp, sai kiểu dữ liệu hoặc thiếu tham số bắt buộc', 'Hiện thông báo dữ liệu gửi lên không hợp lệ để kiểm tra lại', 'Ghi log phía Client để bắt lỗi lệch contract giữa Frontend và Backend.'],
+            ['`401 Unauthorized`', 'Chưa đăng nhập hoặc Access Token đã hết hạn', 'Âm thầm gọi Refresh Token (tối đa 1 lần); thất bại thì về màn hình Login và giữ nguyên URL hiện tại', 'Không nổ chuông sự cố server; chặn tuyệt đối vòng lặp refresh vô hạn.'],
+            ['`403 Forbidden`', 'Đã đăng nhập hợp lệ nhưng không đủ quyền truy cập', 'Hiện thông báo "Bạn không có quyền truy cập" — KHÔNG đăng xuất và KHÔNG lộ dữ liệu nội bộ', 'Với tài nguyên riêng tư của người khác, cân nhắc trả `404` để chống dò ID.'],
+            ['`404 Not Found`', 'URL sai hoặc tài nguyên không còn tồn tại', 'Hiện màn hình trống thân thiện kèm nút quay về trang chủ / danh sách', 'Server vẫn khỏe; chỉ theo dõi thống kê để phát hiện link gãy.'],
+            ['`409 Conflict`', 'Xung đột trạng thái dữ liệu (hết tồn kho, trùng email, đơn đã bị sửa trước)', 'Báo rõ nguyên nhân xung đột kèm nút "Tải lại trạng thái mới nhất"', 'Dùng mã nội bộ (`OUT_OF_STOCK`, `VERSION_CONFLICT`) để hướng dẫn đúng.'],
+            ['`422 Unprocessable`', 'JSON đúng cú pháp nhưng vi phạm luật nghiệp vụ (tuổi ≤ 0, mã giảm giá hết hạn)', 'Tô viền đỏ và gắn thông báo lỗi chính xác ngay dưới từng ô nhập liệu (`fields[]`)', 'Giữ nguyên dữ liệu người dùng vừa nhập để sửa nhanh, không xóa trắng form.'],
+            ['`429 Too Many Req`', 'Gửi quá tốc độ cho phép (spam gửi OTP, bấm liên tục)', 'Vô hiệu hóa nút bấm và chạy đồng hồ đếm ngược theo header `Retry-After`', 'Không cho Client tự retry ngay lập tức tránh làm nghẽn thêm Gateway.'],
+            ['`500 Internal Error`', 'Lỗi ngoại lệ chưa bắt bên trong code Backend', 'Hiện thông báo "Hệ thống gặp sự cố tạm thời" kèm mã `requestId` để gửi hỗ trợ', 'TUYỆT ĐỐI không lộ stack trace/SQL ra UI; kích hoạt cảnh báo kỹ sư ngay.'],
+            ['`502 / 503 / 504`', '`502` Backend crash; `503` quá tải/bảo trì; `504` Backend xử lý vượt timeout', '`502/503`: báo hệ thống bận, thử lại sau; riêng `504` khi thanh toán: báo "Đang xử lý, kiểm tra lại lịch sử"', 'KHÔNG BAO GIỜ xúi khách bấm thanh toán lại khi gặp `504` để tránh trừ tiền 2 lần!'],
+          ],
+        },
+        code: {
+          language: 'json',
+          caption: 'Khung JSON báo lỗi chuẩn hóa dùng chung cho cả lỗi form (422) và lỗi xung đột/hệ thống (409 / 500)',
+          content: `// === VÍ DỤ 1: HTTP 422 Unprocessable Content (Highlight đúng ô nhập liệu) ===
+{
+  "error": {
+    "code": "VALIDATION_FAILED",
+    "message": "Vui lòng kiểm tra lại thông tin đơn hàng.",
+    "fields": [
+      { "field": "quantity", "reason": "Số lượng phải lớn hơn hoặc bằng 1." },
+      { "field": "voucherCode", "reason": "Mã giảm giá SALE50 đã hết hạn sử dụng." }
+    ],
+    "requestId": "req_8a12f0c4-91b7-4e2d",
+    "timestamp": "2026-12-23T08:20:15Z"
+  }
+}
+
+// === VÍ DỤ 2: HTTP 409 Conflict (Xung đột tồn kho lúc đặt hàng) ===
+{
+  "error": {
+    "code": "OUT_OF_STOCK",
+    "message": "Sản phẩm AO-XL-01 chỉ còn 1 chiếc trong kho. Vui lòng cập nhật giỏ hàng.",
+    "details": { "sku": "AO-XL-01", "availableQty": 1 },
+    "requestId": "req_3c90e1a2-55d1-4a8f",
+    "timestamp": "2026-12-23T08:21:02Z"
+  }
+}
+
+// === VÍ DỤ 3: HTTP 500 Internal Server Error (Che chi tiết kỹ thuật, giữ requestId) ===
+{
+  "error": {
+    "code": "INTERNAL_SERVER_ERROR",
+    "message": "Hệ thống đang gặp sự cố tạm thời. Vui lòng thử lại sau hoặc gửi mã hỗ trợ.",
+    "requestId": "req_f41d2e77-0b3a-4c19",
+    "timestamp": "2026-12-23T08:22:40Z"
+  }
+}`,
+        },
+        bullets: [
+          '**Tách bạch mã máy đọc (`code`) và câu chữ cho người dùng (`message`):** Giao diện luôn rẽ nhánh logic dựa trên mã ổn định như `OUT_OF_STOCK` hay `TOKEN_EXPIRED`, không bao giờ so sánh chuỗi tiếng Việt trong `message` (vì câu chữ có thể đổi khi dịch ngôn ngữ).',
+          '**Luôn hiển thị `requestId` trên hộp thoại lỗi `5xx`:** Khi khách chụp màn hình gửi tổng đài CSKH, kỹ sư chỉ cần tìm đúng mã `req_...` trên hệ thống log tập trung là thấy ngay nguyên nhân gốc trong vòng 10 giây.',
+        ],
+      },
     ],
     edgeCases: [
       {
